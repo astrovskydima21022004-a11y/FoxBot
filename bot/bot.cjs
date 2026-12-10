@@ -251,6 +251,51 @@ function dailyDigestReports(guildId, dateKey) {
     .reverse()
 }
 
+function dayLogStats(dateKey) {
+  const stats = { messages: 0, edits: 0, deletes: 0, voiceJoin: 0, voiceLeave: 0, moves: 0, streams: 0, cams: 0, channels: 0, threads: 0, membersJoin: 0, membersLeave: 0, nicknames: 0, rolesAdded: 0, rolesRemoved: 0, rolesCreate: 0, rolesDelete: 0, bans: 0, unbans: 0, emoji: 0, guildRename: 0, reactions: 0, applications: 0, reports: 0 }
+  for (const entry of getLogs()) {
+    if (moscowParts(entry.at).dateKey !== dateKey) continue
+    const cat = entry.category
+    const msg = entry.message || ''
+    if (cat === 'message' || cat === 'interaction' || cat === 'application' || cat === 'report' || cat === 'role' || cat === 'member' || cat === 'voice' || cat === 'channel') {
+      if (cat === 'message') {
+        if (msg.includes('Сообщение от')) stats.messages++
+        else if (msg.includes('отредактировал')) stats.edits++
+        else if (msg.includes('Удалено сообщение')) stats.deletes++
+        else if (msg.includes('Массовое удаление')) stats.deletes++
+        else if (msg.includes('реакцию')) stats.reactions++
+      } else if (cat === 'voice') {
+        if (msg.includes('зашёл')) stats.voiceJoin++
+        else if (msg.includes('вышел')) stats.voiceLeave++
+        else if (msg.includes('перешёл')) stats.moves++
+        if (msg.includes('стрим')) stats.streams++
+        if (msg.includes('камер')) stats.cams++
+      } else if (cat === 'channel') {
+        if (msg.includes('Создан канал') || msg.includes('Создана ветка')) stats.channels++
+        else if (msg.includes('Удалён канал') || msg.includes('Удалена ветка')) stats.threads++
+      } else if (cat === 'member') {
+        if (msg.includes('Присоединился')) stats.membersJoin++
+        else if (msg.includes('Покинул')) stats.membersLeave++
+        if (msg.includes('Сменил ник')) stats.nicknames++
+      } else if (cat === 'role') {
+        if (msg.includes('получил роль')) stats.rolesAdded++
+        else if (msg.includes('лишился роли')) stats.rolesRemoved++
+        if (msg.includes('Создана роль')) stats.rolesCreate++
+        else if (msg.includes('Удалена роль')) stats.rolesDelete++
+        if (msg.includes('эмодзи')) stats.emoji++
+      } else if (cat === 'ban') {
+        if (msg.includes('Забанен')) stats.bans++
+        else stats.unbans++
+      } else if (cat === 'application') {
+        stats.applications++
+      } else if (cat === 'report') {
+        stats.reports++
+      }
+    }
+  }
+  return stats
+}
+
 function buildDailyDigestEmbed(guild, dateKey) {
   const reports = dailyDigestReports(guild.id, dateKey)
   const authors = new Map()
@@ -262,35 +307,79 @@ function buildDailyDigestEmbed(guild, dateKey) {
     authors.get(key).items.push(report)
   }
 
+  const stats = dayLogStats(dateKey)
+  const dayName = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: REPORT_TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  }).format(new Date(`${dateKey}T12:00:00Z`))
+
   const embed = new EmbedBuilder()
-    .setColor(reports.length ? 0x2ecc71 : 0x2f3136)
-    .setTitle(`Отчёты от ${formatReportDate(dateKey)}`)
-    .setFooter({ text: 'FoxBot • ежедневная сводка' })
+    .setColor(reports.length ? 0x2ecc71 : 0x5865f2)
+    .setTitle(`📊 Сводка дня · ${formatReportDate(dateKey)}`)
+    .setDescription(`**${dayName}** — как прошёл день на сервере\n\u200B`)
+    .setFooter({ text: 'FoxBot • ежедневная сводка • 23:30' })
     .setTimestamp()
 
-  if (!reports.length) {
-    return embed.setDescription('За этот день отчётов не было.')
+  const bar = (count, max) => {
+    const filled = Math.max(0, Math.min(10, Math.round((count / Math.max(1, max)) * 10)))
+    return '█'.repeat(filled) + '░'.repeat(10 - filled)
   }
 
-  const fields = [...authors.values()].slice(0, 25).map(author => {
-    const lines = author.items.slice(0, 8).map(report => {
-      const link = reportJumpUrl(guild.id, report)
-      const base = `• ${truncate(report.eventName, 70)} · ${truncate(report.time, 20)}`
-      return link ? `${base} · [отчёт](${link})` : base
-    })
-    if (author.items.length > 8) lines.push(`… и ещё ${author.items.length - 8}`)
-    return {
-      name: truncate(`${author.name} — ${author.items.length} ${pluralReports(author.items.length)}`, 256),
-      value: truncate(lines.join('\n'), 1024),
-      inline: false
-    }
-  })
+  const activity = []
+  if (stats.messages) activity.push(`**${stats.messages}** ${pluralReports(stats.messages)} сообщений`)
+  if (stats.edits) activity.push(`**${stats.edits}** правок`)
+  if (stats.deletes) activity.push(`**${stats.deletes}** удалений`)
+  if (stats.reactions) activity.push(`**${stats.reactions}** реакций`)
+  if (activity.length) embed.addFields({ name: '💬 Сообщения', value: activity.join(' · '), inline: false })
 
-  const summary = `Всего отчётов: **${reports.length}** · Авторов: **${authors.size}**`
-  embed.setDescription(
-    authors.size > 25 ? `${summary}\nПоказаны первые 25 авторов.` : summary
-  )
-  embed.addFields(fields)
+  const voice = []
+  if (stats.voiceJoin) voice.push(`**${stats.voiceJoin}** заходов в голосовые`)
+  if (stats.voiceLeave) voice.push(`**${stats.voiceLeave}** выходов`)
+  if (stats.moves) voice.push(`**${stats.moves}** переключений`)
+  if (stats.streams) voice.push(`**${stats.streams}** стримов`)
+  if (stats.cams) voice.push(`**${stats.cams}** с камерой`)
+  if (voice.length) embed.addFields({ name: '🎙 Голосовые каналы', value: voice.join(' · '), inline: false })
+
+  const mod = []
+  if (stats.channels) mod.push(`**${stats.channels}** создано каналов/веток`)
+  if (stats.threads) mod.push(`**${stats.threads}** удалено`)
+  if (stats.membersJoin) mod.push(`**${stats.membersJoin}** новых участников`)
+  if (stats.membersLeave) mod.push(`**${stats.membersLeave}** вышло`)
+  if (stats.nicknames) mod.push(`**${stats.nicknames}** смен ников`)
+  if (stats.rolesAdded) mod.push(`**${stats.rolesAdded}** ролей выдано`)
+  if (stats.rolesRemoved) mod.push(`**${stats.rolesRemoved}** ролей снято`)
+  if (stats.rolesCreate) mod.push(`**${stats.rolesCreate}** новых ролей`)
+  if (stats.rolesDelete) mod.push(`**${stats.rolesDelete}** ролей удалено`)
+  if (stats.bans) mod.push(`**${stats.bans}** банов`)
+  if (stats.unbans) mod.push(`**${stats.unbans}** разбанов`)
+  if (mod.length) embed.addFields({ name: '🛠 Модерация и состав', value: mod.join(' · '), inline: false })
+
+  const embedsList = []
+  if (reports.length) {
+    const max = reports.length
+    for (const author of authors.values()) {
+      const lines = author.items.slice(0, 8).map(report => {
+        const link = reportJumpUrl(guild.id, report)
+        const base = `• ${truncate(report.eventName, 70)} · ${truncate(report.time, 20)}`
+        return link ? `${base} · [отчёт](${link})` : base
+      })
+      if (author.items.length > 8) lines.push(`… и ещё ${author.items.length - 8}`)
+      embedsList.push({
+        name: truncate(`${author.name} — ${author.items.length} ${pluralReports(author.items.length)}`, 256),
+        value: truncate(lines.join('\n'), 1024),
+        inline: false
+      })
+    }
+    const activityReport = `**${reports.length}** ${pluralReports(reports.length)} · **${authors.size}** автор(ов)`
+    embed.addFields({ name: '📋 Отчёты за день', value: activityReport, inline: true })
+    embed.addFields({ name: 'Активность', value: `\`\`\`${bar(reports.length, max)}\`\`\``, inline: true })
+    embed.addFields(embedsList)
+  } else {
+    embed.addFields({ name: '📋 Отчёты', value: 'За этот день отчётов не было.', inline: false })
+  }
+
   return embed
 }
 
@@ -332,7 +421,7 @@ async function checkDailyDigest() {
   const yesterdayKey = moscowParts(Date.now() - 86_400_000).dateKey
   const shouldCatchUp = store.meta.lastDigestDate < yesterdayKey
   const shouldSendToday =
-    now.hour === 23 && now.minute >= 59 && store.meta.lastDigestDate < now.dateKey
+    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastDigestDate < now.dateKey
   if (!shouldCatchUp && !shouldSendToday) return
 
   digestSending = true
