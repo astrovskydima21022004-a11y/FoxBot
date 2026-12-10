@@ -307,7 +307,7 @@ function buildDailyDigestEmbed(guild, dateKey) {
   return embed
 }
 
-async function sendDailyDigest(guild, dateKey) {
+async function sendDailyDigest(guild, dateKey, { markAuto = false } = {}) {
   if (!guild || !dateKey) {
     return { ok: false, error: 'Не удалось определить дату сводки.' }
   }
@@ -320,10 +320,12 @@ async function sendDailyDigest(guild, dateKey) {
 
   const reports = dailyDigestReports(guild.id, dateKey)
   const message = await channel.send({ embeds: [buildDailyDigestEmbed(guild, dateKey)] })
-  const store = getReportStore()
-  store.meta = store.meta || { lastDigestDate: '' }
-  store.meta.lastDigestDate = dateKey
-  saveReportStore()
+  if (markAuto) {
+    const store = getReportStore()
+    store.meta = store.meta || {}
+    store.meta.lastAutoDigestDate = dateKey
+    saveReportStore()
+  }
   return { ok: true, dateKey, count: reports.length, messageId: message.id }
 }
 
@@ -336,26 +338,26 @@ async function checkDailyDigest() {
   if (!now.dateKey) return
 
   const store = getReportStore()
-  store.meta = store.meta || { lastDigestDate: '' }
-  if (!store.meta.lastDigestDate) {
-    store.meta.lastDigestDate = moscowParts(Date.now() - 86_400_000).dateKey
+  store.meta = store.meta || {}
+  if (!store.meta.lastAutoDigestDate) {
+    store.meta.lastAutoDigestDate = moscowParts(Date.now() - 86_400_000).dateKey
     saveReportStore()
   }
 
   const yesterdayKey = moscowParts(Date.now() - 86_400_000).dateKey
-  const shouldCatchUp = store.meta.lastDigestDate < yesterdayKey
+  const shouldCatchUp = store.meta.lastAutoDigestDate < yesterdayKey
   const shouldSendToday =
-    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastDigestDate < now.dateKey
+    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastAutoDigestDate < now.dateKey
   if (!shouldCatchUp && !shouldSendToday) return
 
   digestSending = true
   try {
     if (shouldCatchUp) {
-      const result = await sendDailyDigest(guild, yesterdayKey)
+      const result = await sendDailyDigest(guild, yesterdayKey, { markAuto: true })
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
     if (shouldSendToday) {
-      const result = await sendDailyDigest(guild, now.dateKey)
+      const result = await sendDailyDigest(guild, now.dateKey, { markAuto: true })
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
   } finally {

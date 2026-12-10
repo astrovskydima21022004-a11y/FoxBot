@@ -1,0 +1,1840 @@
+const {
+  Client,
+  GatewayIntentBits,
+  Events,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  StringSelectMenuBuilder,
+  LabelBuilder,
+  FileUploadBuilder,
+  AttachmentBuilder,
+  PermissionFlagsBits
+} = require('discord.js')
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+const { getDataDir } = require('./data-dir.cjs')
+const { log, getLogs, clearLogs } = require('./logger.cjs')
+
+let client = null
+let emit = () => {}
+let selectedGuildId = ''
+let errorText = ''
+let starting = false
+
+const APPLICATION_STORE_FILE = () => path.join(getDataDir(), 'applications.json')
+const DEFAULT_GUILD_ID = '1326558079747227738'
+const DEFAULT_APPLICATION_QUESTIONS = [
+  { id: 'name', label: 'Ваше ФИО (IC)', style: 'short', max: 100 },
+  { id: 'age', label: 'Ваш возраст (OOC)', style: 'short', max: 3 },
+  { id: 'experience', label: 'Расскажите о вашем опыте игры на RMRP', style: 'paragraph', max: 500 },
+  { id: 'passport', label: 'Серия и номер паспорта (IC)', style: 'short', max: 100 },
+  { id: 'family', label: 'Были-ли ранее в другой семье?', style: 'short', max: 200 }
+]
+
+function defaultQuestions() {
+  return DEFAULT_APPLICATION_QUESTIONS.map(question => ({ ...question }))
+}
+
+function normalizeQuestions(input) {
+  const list = Array.isArray(input) ? input : []
+  const result = []
+  const seen = new Set()
+  for (const raw of list.slice(0, 10)) {
+    const label = String(raw?.label || '').trim().slice(0, 45)
+    if (!label) continue
+    const style = raw?.style === 'paragraph' ? 'paragraph' : 'short'
+    let id = String(raw?.id || crypto.randomUUID())
+    if (seen.has(id)) id = crypto.randomUUID()
+    seen.add(id)
+    result.push({
+      id,
+      label,
+      style,
+      max: style === 'paragraph' ? 500 : 100
+    })
+  }
+  return result
+}
+
+const DEFAULT_APPLICATION_CONFIG = {
+  applyChannelId: '1568994119899152485',
+  reviewChannelId: '1568993198603243761',
+  approveRoleIds: ['1340008633487851726', '1564712906061254790']
+}
+
+let storeCache = null
+const applicationSessions = new Map()
+
+const REPORT_CHANNEL_ID = '1569242704418709587'
+const REPORT_ARCHIVE_CHANNEL_ID = '1580489296018800640'
+const REPORT_STORE_FILE = () => path.join(getDataDir(), 'reports.json')
+const REPORT_TIME_ZONE = 'Europe/Moscow'
+const DIGEST_CHECK_MS = 30_000
+let reportStoreCache = null
+let digestTimer = null
+let digestKickoff = null
+let digestSending = false
+
+const REPORT_EVENTS = [
+  {
+    key: 'family_event',
+    group: 'family',
+    name: 'Провести крупное семейное мероприятие (ГМП, Похищение) не менее 3-х скриншотов, на которых четко видно МП',
+    label: 'Крупное семейное мероприятие (ГМП / Похищение)'
+  },
+  { key: 'bizwar_win', group: 'family', name: 'Победа в бизваре', label: 'Победа в бизваре' },
+  { key: 'dangerous_season_win', group: 'family', name: 'Победа в сезоне «Особо опасные»', label: 'Победа в сезоне «Особо опасные»' },
+  {
+    key: 'recruit_15',
+    group: 'family',
+    name: 'Принять 15 новых активных участников (скриншот принятия в чате)',
+    label: 'Принять 15 новых активных участников'
+  },
+  { key: 'capture_success', group: 'family', name: 'Успешный захват', label: 'Успешный захват' },
+  { key: 'capture_participation', group: 'family', name: 'Участие в захвате', label: 'Участие в захвате' },
+  { key: 'raid_success', group: 'family', name: 'Успешный налёт', label: 'Успешный налёт' },
+  { key: 'raid_participation', group: 'family', name: 'Участие в налёте', label: 'Участие в налёте' },
+  {
+    key: 'online_20',
+    group: 'family',
+    name: 'Нахождение 20+ онлайна в семье – скриним ежедневно если есть 20+ онлайна',
+    label: '20+ онлайна в семье'
+  },
+  { key: 'supply_participation', group: 'family', name: 'Участие в поставке/ограблении', label: 'Участие в поставке/ограблении' },
+  {
+    key: 'supply_success',
+    group: 'family',
+    name: 'Успешное завершение ограбления/отбития поставки (скрин матовозки на титульной территории(1 выгрузка))',
+    label: 'Ограбление/отбитие поставки — успех'
+  },
+  { key: 'airdrop_war_participation', group: 'events', name: 'Участие в войне за AIRDROP', label: 'Участие в войне за AIRDROP' },
+  {
+    key: 'airdrop_war_success',
+    group: 'events',
+    name: 'Успешное завершение войны за AirDrop',
+    label: 'Успешное завершение войны за AirDrop'
+  },
+  { key: 'kraz_war_participation', group: 'events', name: 'Участие в войне за КРАЗ', label: 'Участие в войне за КРАЗ' },
+  { key: 'kraz_war_success', group: 'events', name: 'Успешно привезли КРАЗ', label: 'Успешно привезли КРАЗ' },
+  { key: 'fsin_capture_participation', group: 'events', name: 'Участие в захвате ФСИНа', label: 'Участие в захвате ФСИНа' },
+  { key: 'lombard_participation', group: 'events', name: 'Участие в событии ломбард', label: 'Участие в событии ломбард' },
+  { key: 'lombard_success', group: 'events', name: 'Успешное событие ломбард', label: 'Успешное событие ломбард' },
+  { key: 'atm_participation', group: 'events', name: 'Участие в событии банкомат', label: 'Участие в событии банкомат' },
+  { key: 'atm_success', group: 'events', name: 'Успешное событие банкомат', label: 'Успешное событие банкомат' },
+  { key: 'ammo_participation', group: 'events', name: 'Участие в событии Аммунация', label: 'Участие в событии Аммунация' },
+  { key: 'ammo_success', group: 'events', name: 'Успешное событие Аммунация', label: 'Успешное событие Аммунация' },
+  { key: 'farm_win', group: 'events', name: 'Победа в событии ферма', label: 'Победа в событии ферма' },
+  { key: 'sheremetyevo_win', group: 'events', name: 'Победа в событии Шереметьево', label: 'Победа в событии Шереметьево' },
+  { key: 'robbery_participation', group: 'events', name: 'Участие в событии Грабеж', label: 'Участие в событии Грабеж' },
+  { key: 'robbery_win', group: 'events', name: 'Победа в событии Грабеж', label: 'Победа в событии Грабеж' },
+  { key: 'enterprise_participation', group: 'events', name: 'Участие в событии Предприятие', label: 'Участие в событии Предприятие' },
+  { key: 'enterprise_win', group: 'events', name: 'Победа в событии Предприятие', label: 'Победа в событии Предприятие' },
+  { key: 'razboy_participation', group: 'events', name: 'Участие в событии Разбой', label: 'Участие в событии Разбой' },
+  { key: 'razboy_win', group: 'events', name: 'Победа в событии Разбой', label: 'Победа в событии Разбой' }
+]
+
+function emptyStore() {
+  return { configs: {}, applications: {}, panels: {} }
+}
+
+function getStore() {
+  if (storeCache) return storeCache
+  try {
+    if (fs.existsSync(APPLICATION_STORE_FILE())) {
+      const parsed = JSON.parse(fs.readFileSync(APPLICATION_STORE_FILE(), 'utf8'))
+      storeCache = {
+        configs: parsed.configs || {},
+        applications: parsed.applications || {},
+        panels: parsed.panels || {}
+      }
+      return storeCache
+    }
+  } catch (error) {
+    console.error('Failed to read applications:', error)
+  }
+  storeCache = emptyStore()
+  return storeCache
+}
+
+function saveStore() {
+  try {
+    fs.writeFileSync(APPLICATION_STORE_FILE(), JSON.stringify(getStore(), null, 2), 'utf8')
+  } catch (error) {
+    console.error('Failed to save applications:', error)
+  }
+}
+
+function emptyReportStore() {
+  return { reports: {}, panels: {}, meta: { lastDigestDate: '' } }
+}
+
+function getReportStore() {
+  if (reportStoreCache) return reportStoreCache
+  try {
+    if (fs.existsSync(REPORT_STORE_FILE())) {
+      const parsed = JSON.parse(fs.readFileSync(REPORT_STORE_FILE(), 'utf8'))
+      reportStoreCache = {
+        reports: parsed.reports || {},
+        panels: parsed.panels || {},
+        meta: parsed.meta || { lastDigestDate: '' }
+      }
+      return reportStoreCache
+    }
+  } catch (error) {
+    console.error('Failed to read reports:', error)
+  }
+  reportStoreCache = emptyReportStore()
+  return reportStoreCache
+}
+
+function saveReportStore() {
+  try {
+    fs.writeFileSync(REPORT_STORE_FILE(), JSON.stringify(getReportStore(), null, 2), 'utf8')
+  } catch (error) {
+    console.error('Failed to save reports:', error)
+  }
+}
+
+function reportsFor(guildId) {
+  const list = getReportStore().reports[guildId] || []
+  return [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+}
+
+function moscowParts(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return { dateKey: '', hour: 0, minute: 0 }
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: REPORT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date)
+  const pick = type => parts.find(part => part.type === type)?.value || ''
+  return {
+    dateKey: `${pick('year')}-${pick('month')}-${pick('day')}`,
+    hour: Number(pick('hour')),
+    minute: Number(pick('minute'))
+  }
+}
+
+function formatReportDate(dateKey) {
+  const [year, month, day] = String(dateKey || '').split('-')
+  return year && month && day ? `${day}.${month}.${year}` : '—'
+}
+
+function pluralReports(count) {
+  const value = Math.abs(Number(count) || 0)
+  const mod10 = value % 10
+  const mod100 = value % 100
+  if (mod10 === 1 && mod100 !== 11) return 'отчёт'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'отчёта'
+  return 'отчётов'
+}
+
+function reportJumpUrl(guildId, report) {
+  if (!guildId || !report?.channelId || !report?.messageId) return null
+  return `https://discord.com/channels/${guildId}/${report.channelId}/${report.messageId}`
+}
+
+function dailyDigestReports(guildId, dateKey) {
+  return reportsFor(guildId)
+    .filter(report => moscowParts(report.createdAt).dateKey === dateKey)
+    .reverse()
+}
+
+function buildDailyDigestEmbed(guild, dateKey) {
+  const reports = dailyDigestReports(guild.id, dateKey)
+  const authors = new Map()
+  for (const report of reports) {
+    const key = report.userId || report.username
+    if (!authors.has(key)) {
+      authors.set(key, { name: report.displayName || report.username, items: [] })
+    }
+    authors.get(key).items.push(report)
+  }
+
+  const dayName = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: REPORT_TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  }).format(new Date(`${dateKey}T12:00:00Z`))
+
+  const embed = new EmbedBuilder()
+    .setColor(reports.length ? 0x2ecc71 : 0x5865f2)
+    .setTitle(`📋 Отчёты от ${formatReportDate(dateKey)}`)
+    .setDescription(`**${dayName}**\n\u200B`)
+    .setFooter({ text: 'FoxBot • ежедневная сводка • 23:30' })
+    .setTimestamp()
+
+  if (!reports.length) {
+    return embed.addFields({ name: 'Сегодня отчётов не было', value: 'Хороший день — можно отдыхать. 🦊', inline: false })
+  }
+
+  const bar = (count, max) => {
+    const filled = Math.max(0, Math.min(10, Math.round((count / Math.max(1, max)) * 10)))
+    return '█'.repeat(filled) + '░'.repeat(10 - filled)
+  }
+
+  const summary = `**${reports.length}** ${pluralReports(reports.length)} · **${authors.size}** ${authors.size === 1 ? 'автор' : 'автора'}`
+  embed.addFields({ name: '📊 Итоги дня', value: summary, inline: true })
+  embed.addFields({ name: 'Активность', value: `\`\`\`${bar(reports.length, reports.length)}\`\`\``, inline: true })
+
+  const embedsList = [...authors.values()].slice(0, 25).map(author => {
+    const lines = author.items.slice(0, 8).map(report => {
+      const link = reportJumpUrl(guild.id, report)
+      const base = `• ${truncate(report.eventName, 70)} · ${truncate(report.time, 20)}`
+      return link ? `${base} · [отчёт](${link})` : base
+    })
+    if (author.items.length > 8) lines.push(`… и ещё ${author.items.length - 8}`)
+    return {
+      name: truncate(`🧑‍💼 ${author.name} — ${author.items.length} ${pluralReports(author.items.length)}`, 256),
+      value: truncate(lines.join('\n'), 1024),
+      inline: false
+    }
+  })
+  embed.addFields(embedsList)
+
+  return embed
+}
+
+async function sendDailyDigest(guild, dateKey) {
+  if (!guild || !dateKey) {
+    return { ok: false, error: 'Не удалось определить дату сводки.' }
+  }
+  const channel =
+    guild.channels.cache.get(REPORT_ARCHIVE_CHANNEL_ID) ||
+    (await guild.channels.fetch(REPORT_ARCHIVE_CHANNEL_ID).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «Архив отчётов» не найден.' }
+  }
+
+  const reports = dailyDigestReports(guild.id, dateKey)
+  const message = await channel.send({ embeds: [buildDailyDigestEmbed(guild, dateKey)] })
+  const store = getReportStore()
+  store.meta = store.meta || { lastDigestDate: '' }
+  store.meta.lastDigestDate = dateKey
+  saveReportStore()
+  return { ok: true, dateKey, count: reports.length, messageId: message.id }
+}
+
+async function checkDailyDigest() {
+  if (digestSending || !client?.isReady()) return
+  const guild = currentGuild()
+  if (!guild) return
+
+  const now = moscowParts()
+  if (!now.dateKey) return
+
+  const store = getReportStore()
+  store.meta = store.meta || { lastDigestDate: '' }
+  if (!store.meta.lastDigestDate) {
+    store.meta.lastDigestDate = moscowParts(Date.now() - 86_400_000).dateKey
+    saveReportStore()
+  }
+
+  const yesterdayKey = moscowParts(Date.now() - 86_400_000).dateKey
+  const shouldCatchUp = store.meta.lastDigestDate < yesterdayKey
+  const shouldSendToday =
+    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastDigestDate < now.dateKey
+  if (!shouldCatchUp && !shouldSendToday) return
+
+  digestSending = true
+  try {
+    if (shouldCatchUp) {
+      const result = await sendDailyDigest(guild, yesterdayKey)
+      if (!result.ok) console.error('Daily digest failed:', result.error)
+    }
+    if (shouldSendToday) {
+      const result = await sendDailyDigest(guild, now.dateKey)
+      if (!result.ok) console.error('Daily digest failed:', result.error)
+    }
+  } finally {
+    digestSending = false
+  }
+}
+
+function startDigestScheduler() {
+  stopDigestScheduler()
+  const tick = () => {
+    checkDailyDigest().catch(error => console.error('Daily digest check failed:', error))
+  }
+  digestTimer = setInterval(tick, DIGEST_CHECK_MS)
+  digestKickoff = setTimeout(tick, 5_000)
+}
+
+function stopDigestScheduler() {
+  if (digestTimer) {
+    clearInterval(digestTimer)
+    digestTimer = null
+  }
+  if (digestKickoff) {
+    clearTimeout(digestKickoff)
+    digestKickoff = null
+  }
+}
+
+async function sendReportDigest() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const { dateKey } = moscowParts()
+  if (!dateKey) return { ok: false, error: 'Не удалось определить дату.' }
+  try {
+    const result = await sendDailyDigest(guild, dateKey)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+function findTextChannel(guild, pattern) {
+  return [...guild.channels.cache.values()].find(
+    channel => channel.isTextBased?.() && pattern.test(channel.name)
+  )
+}
+
+function defaultConfigFor(guild) {
+  const preset = guild.id === DEFAULT_GUILD_ID ? DEFAULT_APPLICATION_CONFIG : null
+  const config = {
+    applyChannelId: preset?.applyChannelId || '',
+    reviewChannelId: preset?.reviewChannelId || '',
+    approveRoleIds: preset ? [...preset.approveRoleIds] : [],
+    questions: defaultQuestions()
+  }
+  if (!config.applyChannelId) {
+    const channel = findTextChannel(guild, /вступ|заявк|набор/i)
+    if (channel) config.applyChannelId = channel.id
+  }
+  if (!config.reviewChannelId) {
+    const channel = findTextChannel(guild, /анкет|кандидат/i)
+    if (channel) config.reviewChannelId = channel.id
+  }
+  return config
+}
+
+function getConfig(guild) {
+  const store = getStore()
+  let config = store.configs[guild.id]
+  let changed = false
+
+  if (!config) {
+    config = defaultConfigFor(guild)
+    store.configs[guild.id] = config
+    changed = true
+  }
+
+  if (!Array.isArray(config.questions) || !config.questions.length) {
+    config.questions = defaultQuestions()
+    changed = true
+  }
+
+  if (changed) saveStore()
+  return config
+}
+
+function applicationsFor(guildId) {
+  const list = getStore().applications[guildId] || []
+  return [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+}
+
+function currentGuild() {
+  if (!client || !selectedGuildId) return null
+  return client.guilds.cache.get(selectedGuildId) || null
+}
+
+function applicationStatusLabel(status) {
+  if (status === 'approved') return 'Одобрена'
+  if (status === 'rejected') return 'Отклонена'
+  return 'На рассмотрении'
+}
+
+function applicationStatusColor(status) {
+  if (status === 'approved') return 0x34d399
+  if (status === 'rejected') return 0xf43f5e
+  return 0x2ecc71
+}
+
+function truncate(value, max = 1024) {
+  const text = String(value || '—')
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+function isRunning() {
+  return client !== null
+}
+
+function friendly(message) {
+  const text = String(message || 'Ошибка Discord')
+  if (/invalid token|401|unauthorized|token/i.test(text)) return 'Неверный токен бота. Проверьте токен и попробуйте снова.'
+  if (/intent/i.test(text)) return 'Включите Server Members Intent во вкладке «Бот» в Developer Portal.'
+  if (/permission|403|missing access/i.test(text)) return 'У бота нет нужных прав или его роль ниже управляемой роли.'
+  return text.length > 280 ? `${text.slice(0, 280)}…` : text
+}
+
+function roleColor(role) {
+  if (!role || !role.color) return '#ff7a00'
+  return `#${role.color.toString(16).padStart(6, '0')}`
+}
+
+function buildState() {
+  if (!client) {
+    return {
+      configured: true,
+      running: false,
+      ready: false,
+      starting,
+      error: errorText,
+      bot: null,
+      guilds: [],
+      guildId: null,
+      guild: null,
+      applications: [],
+      applicationConfig: null,
+      reports: [],
+      logs: getLogs()
+    }
+  }
+
+  if (selectedGuildId === '' && client.guilds.cache.size) {
+    const first = client.guilds.cache.first()
+    if (first) selectedGuildId = first.id
+  }
+
+  const guilds = [...client.guilds.cache.values()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(guild => ({
+      id: guild.id,
+      name: guild.name,
+      icon: guild.iconURL({ size: 128 }) || null,
+      members: guild.memberCount
+    }))
+
+  const guild = selectedGuildId ? client.guilds.cache.get(selectedGuildId) : null
+  let guildData = null
+
+  if (guild) {
+    const roles = [...guild.roles.cache.values()]
+      .filter(role => role.id !== guild.id)
+      .sort((a, b) => b.position - a.position)
+      .map(role => ({
+        id: role.id,
+        name: role.name,
+        color: roleColor(role),
+        position: role.position,
+        managed: role.managed
+      }))
+
+    const channels = [...guild.channels.cache.values()]
+      .sort((a, b) => a.rawPosition - b.rawPosition)
+      .map(channel => ({
+        id: channel.id,
+        name: channel.name,
+        type: channel.type === 2 ? 'voice' : channel.type === 4 ? 'category' : 'text',
+        categoryId: channel.parentId || null,
+        category: channel.parent ? channel.parent.name : null
+      }))
+
+    const members = [...(guild.members.cache?.values() || [])]
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''))
+      .slice(0, 1000)
+      .map(member => ({
+        id: member.id,
+        username: member.user?.username || '',
+        displayName: member.displayName || member.user?.username || '',
+        avatar: member.user?.displayAvatarURL({ size: 128 }) || null,
+        isBot: Boolean(member.user?.bot),
+        joinedAt: member.joinedAt ? member.joinedAt.toISOString() : null,
+        roles: [...member.roles.cache.keys()]
+      }))
+
+    guildData = {
+      id: guild.id,
+      name: guild.name,
+      icon: guild.iconURL({ size: 256 }) || null,
+      description: guild.description || null,
+      memberCount: guild.memberCount,
+      cachedMembers: guild.members.cache?.size || 0,
+      ownerId: guild.ownerId,
+      botRolePosition: guild.members.me?.roles.highest.position || 0,
+      createdAt: guild.createdAt ? guild.createdAt.toISOString() : null,
+      roles,
+      channels,
+      members
+    }
+  }
+
+  const me = client.user
+  return {
+    configured: true,
+    running: true,
+    ready: client.isReady(),
+    starting,
+    error: errorText,
+    bot: me
+      ? {
+          id: me.id,
+          name: me.username,
+          discriminator: me.discriminator,
+          avatar: me.displayAvatarURL({ size: 128 })
+        }
+      : null,
+    guilds,
+    guildId: selectedGuildId || null,
+    guild: guildData,
+    applications: guild ? applicationsFor(guild.id) : [],
+    applicationConfig: guild ? getConfig(guild) : null,
+    reports: guild ? reportsFor(guild.id) : [],
+    logs: getLogs()
+  }
+}
+
+function push() {
+  try {
+    emit(buildState())
+  } catch {}
+}
+
+async function teardown() {
+  stopDigestScheduler()
+  const old = client
+  client = null
+  if (old) {
+    try { await old.destroy() } catch {}
+  }
+}
+
+async function startBot(token, onState) {
+  emit = onState
+  errorText = ''
+  starting = true
+  push()
+
+  try {
+    await teardown()
+    client = new Client({
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.GuildVoiceStates
+      ]
+    })
+
+    client.on(Events.ClientReady, readyClient => {
+      log('info', 'discord', `Бот запущен: ${readyClient.user?.tag || readyClient.user?.username}`)
+    })
+    client.on(Events.Error, err => {
+      const message = friendly(err?.message || err)
+      errorText = message
+      log('error', 'discord', message)
+    })
+    client.on(Events.GuildCreate, guild => {
+      log('info', 'guild', `Бот добавлен на сервер «${guild.name}» (${guild.id})`)
+      push()
+    })
+    client.on(Events.GuildDelete, guild => {
+      log('warn', 'guild', `Бот удалён с сервера «${guild.name}» (${guild.id})`)
+      push()
+    })
+    client.on(Events.GuildCreate, () => push())
+    client.on(Events.GuildMemberAdd, () => push())
+    client.on(Events.GuildMemberRemove, () => push())
+    client.on(Events.GuildMemberUpdate, () => push())
+    client.on(Events.GuildUpdate, () => push())
+
+    client.on(Events.MessageCreate, message => {
+      if (!message.guild || message.system) return
+      if (message.author?.bot && message.author.id === client.user?.id) return
+      const author = message.author?.tag || '?'
+      const channel = message.channel?.name || '<канал>'
+      const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      log('info', 'message', `Сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
+        channelId: message.channelId,
+        messageId: message.id,
+        attachments: message.attachments?.size || 0,
+        embeds: message.embeds?.length || 0
+      })
+    })
+    client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+      if (!newMessage?.guild || newMessage.system) return
+      if (newMessage.author?.bot) return
+      const was = (oldMessage?.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      const now = (newMessage.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      if (was === now) return
+      const author = newMessage.author?.tag || '?'
+      const channel = newMessage.channel?.name || '<канал>'
+      log('info', 'message', `${author} отредактировал сообщение в #${channel}`, {
+        channelId: newMessage.channelId,
+        messageId: newMessage.id,
+        from: was,
+        to: now,
+        channel: newMessage.channel?.name
+      })
+    })
+    client.on(Events.MessageDelete, message => {
+      if (!message?.guild) return
+      const author = message.author?.tag || message.author?.username || '?'
+      const channel = message.channel?.name || '<канал>'
+      const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      log('warn', 'message', `Удалено сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
+        channelId: message.channelId,
+        messageId: message.id,
+        channel: message.channel?.name
+      })
+    })
+    client.on(Events.MessageBulkDelete, messages => {
+      const channel = messages.first()?.channel?.name || '<канал>'
+      log('warn', 'message', `Массовое удаление: ${messages.size} сообщений в #${channel}`, {
+        channel: messages.first()?.channel?.name,
+        channelId: messages.first()?.channelId,
+        count: messages.size
+      })
+    })
+    client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+      const user = newState.member?.user?.tag || oldState.member?.user?.tag || newState.id || '?'
+      const userId = newState.id || oldState.id || '?'
+      const oldChannel = oldState.channel
+      const newChannel = newState.channel
+      const at = (channel, name) => ({ userId, channelId: channel?.id, channel: channel?.name })
+
+      if (!oldChannel && newChannel) {
+        log('info', 'voice', `${user} зашёл в голосовой канал #${newChannel.name}`, at(newChannel))
+      } else if (oldChannel && !newChannel) {
+        log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}`, at(oldChannel))
+      } else if (oldChannel && newChannel && oldChannel.id !== newChannel.id) {
+        log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}`, at(newChannel))
+      }
+
+      if (newChannel && newState.streaming !== oldState.streaming) {
+        log('info', 'voice', newState.streaming ? `${user} начал стрим в #${newChannel.name}` : `${user} закончил стрим в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfVideo !== oldState.selfVideo) {
+        log('info', 'voice', newState.selfVideo ? `${user} включил камеру в #${newChannel.name}` : `${user} выключил камеру в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfMute !== oldState.selfMute) {
+        log('info', 'voice', newState.selfMute ? `${user} заглушил микрофон в #${newChannel.name}` : `${user} включил микрофон в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfDeaf !== oldState.selfDeaf) {
+        log('info', 'voice', newState.selfDeaf ? `${user} отключил звук в #${newChannel.name}` : `${user} включил звук в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.mute !== oldState.mute) {
+        log('warn', 'voice', newState.mute ? `${user} заглушен админом в #${newChannel.name}` : `${user} разглушен админом в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.deaf !== oldState.deaf) {
+        log('warn', 'voice', newState.deaf ? `${user} отключён от звука админом в #${newChannel.name}` : `${user} подключён к звуку админом в #${newChannel.name}`, at(newChannel))
+      }
+    })
+    client.on(Events.ChannelCreate, channel => {
+      if (!channel.guild) return
+      log('info', 'channel', `Создан канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+    })
+    client.on(Events.ChannelDelete, channel => {
+      if (!channel.guild) return
+      log('warn', 'channel', `Удалён канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+    })
+    client.on(Events.ChannelUpdate, (oldChannel, newChannel) => {
+      if (!newChannel?.guild || !oldChannel) return
+      if (oldChannel.name !== newChannel.name) {
+        log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}`, { channelId: newChannel.id, type: newChannel.type })
+      }
+    })
+    client.on(Events.ThreadCreate, thread => {
+      if (!thread?.guild) return
+      log('info', 'channel', `Создана ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
+    })
+    client.on(Events.ThreadDelete, thread => {
+      if (!thread?.guild) return
+      log('warn', 'channel', `Удалена ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
+    })
+    client.on(Events.ThreadUpdate, (oldThread, newThread) => {
+      if (!newThread?.guild || !oldThread) return
+      if (oldThread.name !== newThread.name) {
+        log('info', 'channel', `Ветка «${oldThread.name}» переименована в «${newThread.name}»`, { channelId: newThread.id })
+      }
+    })
+    client.on(Events.GuildMemberAdd, member => {
+      log('info', 'member', `Присоединился: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      push()
+    })
+    client.on(Events.GuildMemberRemove, member => {
+      log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      push()
+    })
+    client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+      if (!oldMember || !newMember) return
+      const user = newMember.user?.tag || newMember.id
+      if (oldMember.nickname !== newMember.nickname) {
+        log('info', 'member', `Сменил ник: ${user}`, {
+          memberId: newMember.id,
+          from: oldMember.nickname || '<без ника>',
+          to: newMember.nickname || '<без ника>'
+        })
+      }
+      const oldIds = new Set(oldMember.roles?.cache?.keys?.() ?? [])
+      const newIds = new Set(newMember.roles?.cache?.keys?.() ?? [])
+      const added = [...newIds].filter(id => !oldIds.has(id) && id !== newMember.guild?.id)
+      const removed = [...oldIds].filter(id => !newIds.has(id) && id !== newMember.guild?.id)
+      for (const roleId of added) {
+        const role = newMember.guild?.roles?.cache?.get(roleId)
+        log('info', 'role', `${user} получил роль «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+      }
+      for (const roleId of removed) {
+        const role = oldMember.guild?.roles?.cache?.get(roleId)
+        log('warn', 'role', `${user} лишился роли «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+      }
+      push()
+    })
+    client.on(Events.GuildRoleCreate, role => {
+      log('info', 'role', `Создана роль «${role.name}»`, { roleId: role.id })
+    })
+    client.on(Events.GuildRoleDelete, role => {
+      log('warn', 'role', `Удалена роль «${role.name}»`, { roleId: role.id })
+    })
+    client.on(Events.GuildRoleUpdate, (oldRole, newRole) => {
+      if (oldRole && newRole && oldRole.name !== newRole.name) {
+        log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»`, { roleId: newRole.id })
+      }
+    })
+    client.on(Events.GuildBanAdd, ban => {
+      log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    })
+    client.on(Events.GuildBanRemove, ban => {
+      log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    })
+    client.on(Events.MessageReactionAdd, (reaction, reactor) => {
+      if (!reaction?.message?.guild) return
+      if (reactor?.bot) return
+      const author = reactor?.user?.tag || '?'
+      const channel = reaction.message.channel?.name || '<канал>'
+      const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
+      log('info', 'message', `${author} добавил реакцию ${emoji} в #${channel}`, {
+        channelId: reaction.message.channelId,
+        messageId: reaction.message.id,
+        emoji
+      })
+    })
+    client.on(Events.MessageReactionRemove, (reaction, reactor) => {
+      if (!reaction?.message?.guild) return
+      if (reactor?.bot) return
+      const author = reactor?.user?.tag || '?'
+      const channel = reaction.message.channel?.name || '<канал>'
+      const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
+      log('info', 'message', `${author} убрал реакцию ${emoji} в #${channel}`, {
+        channelId: reaction.message.channelId,
+        messageId: reaction.message.id,
+        emoji
+      })
+    })
+    client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
+      if (!oldGuild || !newGuild) return
+      if (oldGuild.name !== newGuild.name) {
+        log('info', 'guild', `Сервер переименован: «${oldGuild.name}» → «${newGuild.name}»`, { guildId: newGuild.id })
+      }
+    })
+    client.on(Events.GuildEmojiCreate, emoji => {
+      log('info', 'role', `Добавлен эмодзи ${emoji.name}`, { emojiId: emoji.id })
+    })
+    client.on(Events.GuildEmojiDelete, emoji => {
+      log('warn', 'role', `Удалён эмодзи ${emoji.name}`, { emojiId: emoji.id })
+    })
+    client.on(Events.GuildEmojiUpdate, (oldEmoji, newEmoji) => {
+      if (oldEmoji && newEmoji && oldEmoji.name !== newEmoji.name) {
+        log('info', 'role', `Эмодзи ${oldEmoji.name} переименован в ${newEmoji.name}`, { emojiId: newEmoji.id })
+      }
+    })
+
+    client.on(Events.InteractionCreate, interaction => {
+      handleInteraction(interaction).catch(async error => {
+        console.error('Application interaction error:', error)
+        log('error', 'interaction', String(error?.message || error))
+        try {
+          if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+            await interaction.reply({
+              content: 'Не удалось обработать действие. Попробуйте ещё раз.',
+              ephemeral: true
+            })
+          }
+        } catch {}
+      })
+    })
+
+    await client.login(token)
+    errorText = ''
+    starting = false
+    push()
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    if (client) {
+      await client.guilds.fetch().catch(() => {})
+      const guild = selectedGuildId ? client.guilds.cache.get(selectedGuildId) : null
+      if (guild && guild.memberCount <= 1000) {
+        await guild.members.fetch().catch(() => {})
+      }
+      if (guild) {
+        await ensureApplyPanel(guild).catch(() => {})
+        await ensureReportPanel(guild).catch(() => {})
+      }
+      startDigestScheduler()
+      push()
+    }
+  } catch (error) {
+    errorText = friendly(error?.message || error)
+    starting = false
+    await teardown()
+    throw error
+  } finally {
+    starting = false
+    push()
+  }
+}
+
+async function stopBot() {
+  await teardown()
+  selectedGuildId = ''
+  errorText = ''
+  push()
+}
+
+async function restartBot() {
+  await stopBot()
+}
+
+function selectGuild(id) {
+  selectedGuildId = id
+  push()
+}
+
+async function refreshMembers() {
+  if (!client) return
+  await client.guilds.fetch().catch(() => {})
+  const guild = selectedGuildId ? client.guilds.cache.get(selectedGuildId) : null
+  if (!guild) return push()
+  await guild.members.fetch().catch(() => {})
+  await guild.roles.fetch().catch(() => {})
+  await guild.channels.fetch().catch(() => {})
+  push()
+}
+
+async function toggleRole({ guildId, memberId, roleId, add }) {
+  if (!client) throw new Error('Бот не запущен')
+  const guild = client.guilds.cache.get(String(guildId)) || (await client.guilds.fetch(String(guildId)))
+  if (!guild) throw new Error('Сервер не найден')
+  const member = guild.members.cache.get(String(memberId)) || (await guild.members.fetch(String(memberId)))
+  if (!member) throw new Error('Участник не найден')
+  const role = guild.roles.cache.get(String(roleId)) || (await guild.roles.fetch(String(roleId)))
+  if (!role) throw new Error('Роль не найдена')
+  if (role.managed) throw new Error('Этой ролью управляет интеграция')
+  if (add) await member.roles.add(role)
+  else await member.roles.remove(role)
+  log('info', 'role', `Участнику ${member.user?.tag || member.id} ${add ? 'выдана' : 'снята'} роль «${role.name}»`, { guildId: guild.id })
+  push()
+}
+
+function applicationPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0xff3052)
+    .setTitle('Набор в семью «Майские»')
+    .setDescription(
+      'Хочешь стать частью семьи? Заполни анкету — руководство рассмотрит её и свяжется с тобой.\n\nНажми кнопку ниже, чтобы начать.'
+    )
+    .setFooter({ text: 'FoxBot • анкеты кандидатов' })
+}
+
+function applicationPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('apply:start').setLabel('Вступить к нам').setStyle(ButtonStyle.Primary)
+  )
+}
+
+function reviewEmbed(application) {
+  const embed = new EmbedBuilder()
+    .setColor(applicationStatusColor(application.status))
+    .setTitle('Анкета кандидата')
+    .setDescription(`<@${application.userId}> · **${application.displayName}**`)
+    .addFields(
+      application.answers.map((answer, index) => ({
+        name: truncate(`${index + 1}. ${answer.label}`, 256),
+        value: truncate(answer.value, 1024)
+      }))
+    )
+    .addFields({
+      name: 'Статус',
+      value: applicationStatusLabel(application.status),
+      inline: true
+    })
+    .setFooter({ text: `ID: ${application.id}` })
+    .setTimestamp(new Date(application.createdAt))
+
+  if (application.avatar) embed.setThumbnail(application.avatar)
+  if (application.reviewedBy) {
+    embed.addFields({
+      name: 'Рассмотрел',
+      value: truncate(application.reviewedBy, 256),
+      inline: true
+    })
+  }
+  return embed
+}
+
+function reviewRow(application) {
+  const disabled = application.status !== 'pending'
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`app:approve:${application.id}`)
+      .setLabel('Одобрить')
+      .setStyle(ButtonStyle.Success)
+      .setDisabled(disabled),
+    new ButtonBuilder()
+      .setCustomId(`app:reject:${application.id}`)
+      .setLabel('Отклонить')
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(disabled)
+  )
+}
+
+async function ensureApplyPanel(guild, force = false) {
+  const config = getConfig(guild)
+  if (!config.applyChannelId) {
+    return { ok: false, error: 'Не выбран канал для кнопки «Вступить к нам».' }
+  }
+
+  const channel =
+    guild.channels.cache.get(config.applyChannelId) ||
+    (await guild.channels.fetch(config.applyChannelId).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал для кнопки «Вступить к нам» не найден.' }
+  }
+
+  const store = getStore()
+  const panel = store.panels[guild.id]
+  if (panel && panel.channelId === channel.id) {
+    const message = await channel.messages.fetch(panel.messageId).catch(() => null)
+    if (message) {
+      if (force) {
+        await message.edit({ embeds: [applicationPanelEmbed()], components: [applicationPanelRow()] })
+      }
+      return { ok: true }
+    }
+  }
+
+  const message = await channel.send({
+    embeds: [applicationPanelEmbed()],
+    components: [applicationPanelRow()]
+  })
+  store.panels[guild.id] = { channelId: channel.id, messageId: message.id }
+  saveStore()
+  return { ok: true }
+}
+
+async function sendReviewMessage(guild, application) {
+  const config = getConfig(guild)
+  const channelId = application.reviewChannelId || config.reviewChannelId
+  if (!channelId) return null
+
+  const channel =
+    guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) return null
+
+  const message = await channel.send({
+    embeds: [reviewEmbed(application)],
+    components: [reviewRow(application)]
+  })
+  application.reviewChannelId = channel.id
+  application.reviewMessageId = message.id
+  saveStore()
+  return message
+}
+
+async function updateReviewMessage(guild, application) {
+  if (!application.reviewMessageId) return
+  const channelId = application.reviewChannelId || getConfig(guild).reviewChannelId
+  if (!channelId) return
+
+  const channel =
+    guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) return
+
+  const message = await channel.messages.fetch(application.reviewMessageId).catch(() => null)
+  if (!message) return
+  await message
+    .edit({ embeds: [reviewEmbed(application)], components: [reviewRow(application)] })
+    .catch(() => {})
+}
+
+const APPLICATION_STEP_SIZE = 5
+const APPLICATION_SESSION_TTL = 20 * 60 * 1000
+
+function pruneApplicationSessions() {
+  const now = Date.now()
+  for (const [id, session] of applicationSessions) {
+    if (now - session.updatedAt > APPLICATION_SESSION_TTL) applicationSessions.delete(id)
+  }
+}
+
+function questionsFor(guild) {
+  const config = getConfig(guild)
+  const questions = normalizeQuestions(config.questions || [])
+  return questions.length ? questions : defaultQuestions()
+}
+
+function applicationStepCount(session) {
+  return Math.max(1, Math.ceil(session.questions.length / APPLICATION_STEP_SIZE))
+}
+
+async function showApplicationModal(interaction, session) {
+  const start = session.step * APPLICATION_STEP_SIZE
+  const questions = session.questions.slice(start, start + APPLICATION_STEP_SIZE)
+  const total = applicationStepCount(session)
+
+  const modal = new ModalBuilder()
+    .setCustomId(`apply:modal:${session.id}:${session.step}`)
+    .setTitle(`Анкета · шаг ${session.step + 1}/${total}`)
+
+  for (const question of questions) {
+    const input = new TextInputBuilder()
+      .setCustomId(question.id)
+      .setLabel(question.label.slice(0, 45))
+      .setStyle(question.style === 'paragraph' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+      .setRequired(true)
+      .setMaxLength(question.max || (question.style === 'paragraph' ? 500 : 100))
+    modal.addComponents(new ActionRowBuilder().addComponents(input))
+  }
+
+  await interaction.showModal(modal)
+}
+
+async function startApplicationSession(interaction) {
+  if (!interaction.guild) return
+  pruneApplicationSessions()
+
+  const questions = questionsFor(interaction.guild)
+  if (!questions.length) {
+    return interaction.reply({ content: 'Вопросы анкеты не настроены.', ephemeral: true })
+  }
+
+  const session = {
+    id: crypto.randomUUID(),
+    userId: interaction.user.id,
+    guildId: interaction.guild.id,
+    step: 0,
+    answers: [],
+    questions,
+    updatedAt: Date.now()
+  }
+
+  applicationSessions.set(session.id, session)
+  return showApplicationModal(interaction, session)
+}
+
+async function continueApplicationSession(interaction) {
+  pruneApplicationSessions()
+  const id = interaction.customId.split(':')[2]
+  const session = applicationSessions.get(id)
+
+  if (!session || session.userId !== interaction.user.id || session.guildId !== interaction.guild?.id) {
+    return interaction.reply({
+      content: 'Форма устарела. Начните заново кнопкой «Вступить к нам».',
+      ephemeral: true
+    })
+  }
+
+  if (session.step >= applicationStepCount(session)) {
+    applicationSessions.delete(session.id)
+    return interaction.reply({ content: 'Форма уже завершена. Начните заново.', ephemeral: true })
+  }
+
+  session.updatedAt = Date.now()
+  return showApplicationModal(interaction, session)
+}
+
+async function handleApplicationSubmit(interaction) {
+  if (!interaction.guild) return
+  pruneApplicationSessions()
+
+  const parts = interaction.customId.split(':')
+  const session = applicationSessions.get(parts[2])
+  if (!session || session.userId !== interaction.user.id || session.guildId !== interaction.guild.id) {
+    return interaction.reply({
+      content: 'Форма устарела. Начните заново кнопкой «Вступить к нам».',
+      ephemeral: true
+    })
+  }
+
+  const step = Number(parts[3])
+  if (!Number.isInteger(step) || step !== session.step) {
+    return interaction.reply({
+      content: 'Шаг формы устарел. Начните заново кнопкой «Вступить к нам».',
+      ephemeral: true
+    })
+  }
+
+  const start = step * APPLICATION_STEP_SIZE
+  const questions = session.questions.slice(start, start + APPLICATION_STEP_SIZE)
+  const answers = questions.map(question => ({
+    label: question.label,
+    value: interaction.fields.getTextInputValue(question.id).trim()
+  }))
+
+  await interaction.deferReply({ ephemeral: true })
+  session.answers.push(...answers)
+  session.updatedAt = Date.now()
+
+  const total = applicationStepCount(session)
+  if (step + 1 < total) {
+    session.step = step + 1
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`apply:next:${session.id}`)
+        .setLabel('Продолжить')
+        .setStyle(ButtonStyle.Primary)
+    )
+    return interaction.editReply({
+      content: `Шаг ${step + 1} из ${total} заполнен. Нажмите «Продолжить», чтобы ответить на остальные вопросы.`,
+      components: [row]
+    })
+  }
+
+  applicationSessions.delete(session.id)
+  return finalizeApplication(interaction, session)
+}
+
+async function finalizeApplication(interaction, session) {
+  const guild = interaction.guild
+  if (!guild) return interaction.editReply({ content: 'Сервер не найден.' })
+
+  const store = getStore()
+  const list = store.applications[guild.id] || []
+  if (list.some(application => application.userId === interaction.user.id && application.status === 'pending')) {
+    return interaction.editReply({ content: 'У вас уже есть анкета на рассмотрении. Дождитесь решения.' })
+  }
+
+  const config = getConfig(guild)
+  const application = {
+    id: crypto.randomUUID(),
+    guildId: guild.id,
+    userId: interaction.user.id,
+    username: interaction.user.username,
+    displayName: interaction.member?.displayName || interaction.user.username,
+    avatar: interaction.user.displayAvatarURL({ size: 128 }),
+    answers: session.answers,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    reviewedAt: null,
+    reviewedBy: null,
+    reviewChannelId: config.reviewChannelId || null,
+    reviewMessageId: null
+  }
+
+  list.push(application)
+  store.applications[guild.id] = list
+  saveStore()
+
+  let sent = null
+  try {
+    sent = await sendReviewMessage(guild, application)
+  } catch (error) {
+    console.error('Failed to send application review:', error)
+  }
+  saveStore()
+  push()
+
+  if (!sent) {
+    return interaction.editReply({
+      content:
+        'Анкета сохранена, но отправить её в канал не удалось. Руководство увидит заявку в панели FoxBot.'
+    })
+  }
+
+  return interaction.editReply({
+    content: 'Анкета отправлена в «Анкеты кандидатов». Ожидайте решения.'
+  })
+}
+
+async function handleReviewButton(interaction) {
+  const allowed =
+    interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
+    interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+  if (!allowed) {
+    return interaction.reply({
+      content: 'Недостаточно прав для рассмотрения анкет.',
+      ephemeral: true
+    })
+  }
+
+  const approve = interaction.customId.startsWith('app:approve:')
+  const id = interaction.customId.split(':')[2]
+  await interaction.deferReply({ ephemeral: true })
+
+  const result = await reviewApplication(id, approve, interaction.user.username)
+  if (!result.ok) {
+    return interaction.editReply({ content: result.error || 'Не удалось рассмотреть анкету.' })
+  }
+
+  return interaction.editReply({
+    content: approve ? 'Анкета одобрена, роли выданы.' : 'Анкета отклонена.'
+  })
+}
+
+async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') {
+  if (!client) return { ok: false, error: 'Бот не запущен.' }
+
+  const store = getStore()
+  let guild = null
+  let application = null
+
+  for (const [guildId, list] of Object.entries(store.applications)) {
+    const found = list.find(item => item.id === id)
+    if (found) {
+      application = found
+      guild = client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null))
+      break
+    }
+  }
+
+  if (!application) return { ok: false, error: 'Анкета не найдена.' }
+  if (!guild) return { ok: false, error: 'Сервер не найден.' }
+  if (application.status !== 'pending') return { ok: false, error: 'Анкета уже рассмотрена.' }
+
+  if (approve) {
+    const config = getConfig(guild)
+    const roleIds = [...new Set((config.approveRoleIds || []).map(String))]
+    if (!roleIds.length) {
+      return { ok: false, error: 'В настройках анкет не выбраны роли для одобрения.' }
+    }
+
+    const member = await guild.members.fetch(application.userId).catch(() => null)
+    if (!member) return { ok: false, error: 'Кандидат не найден на сервере.' }
+
+    const me = guild.members.me
+    if (!me) return { ok: false, error: 'Не удалось определить роль бота.' }
+
+    const roles = roleIds.map(roleId => guild.roles.cache.get(roleId)).filter(Boolean)
+    if (roles.length !== roleIds.length) {
+      return { ok: false, error: 'Некоторые роли из настроек не найдены на сервере.' }
+    }
+
+    const blocked = roles.filter(role => role.managed || role.position >= me.roles.highest.position)
+    if (blocked.length) {
+      return {
+        ok: false,
+        error: `Роль FoxBot ниже: ${blocked.map(role => role.name).join(', ')}. Поднимите роль бота выше этих ролей.`
+      }
+    }
+
+    try {
+      await member.roles.add(roles)
+    } catch (error) {
+      return { ok: false, error: friendly(error?.message || error) }
+    }
+  }
+
+  application.status = approve ? 'approved' : 'rejected'
+  application.reviewedAt = new Date().toISOString()
+  application.reviewedBy = reviewer
+  saveStore()
+  log('info', 'application', `${approve ? 'Одобрена' : 'Отклонена'} анкета ${application.username || application.userId} (${id})`, { reviewer, guildId: application.guildId })
+  await updateReviewMessage(guild, application).catch(() => {})
+  push()
+
+  return { ok: true }
+}
+
+async function handleInteraction(interaction) {
+  if (!interaction.inGuild()) return
+
+  const user = interaction.user?.tag || interaction.user?.username || '?'
+  if (interaction.isButton()) {
+    log('info', 'interaction', `Кнопка (${user}): ${interaction.customId}`)
+    if (interaction.customId === 'apply:start') return startApplicationSession(interaction)
+    if (interaction.customId.startsWith('apply:next:')) return continueApplicationSession(interaction)
+    if (interaction.customId === 'report:open') return openReportPicker(interaction)
+    if (interaction.customId.startsWith('report:form:')) {
+      const event = reportEventByKey(interaction.customId.split(':')[2])
+      if (!event) {
+        return interaction.reply({ content: 'Событие не найдено. Попробуй ещё раз.', ephemeral: true })
+      }
+      return showReportModal(interaction, event)
+    }
+    if (interaction.customId.startsWith('app:approve:') || interaction.customId.startsWith('app:reject:')) {
+      return handleReviewButton(interaction)
+    }
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('report:pick:')) {
+    log('info', 'interaction', `Выбор события (${user}): ${interaction.values?.[0] || ''}`)
+    return handleReportSelect(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('apply:modal:')) {
+    log('info', 'interaction', `Отправлена анкета (${user})`)
+    return handleApplicationSubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('report:modal:')) {
+    log('info', 'interaction', `Отправлен отчёт (${user})`)
+    return handleReportSubmit(interaction)
+  }
+}
+
+async function saveApplicationConfig(input) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+
+  const applyChannelId = String(input?.applyChannelId || '')
+  const reviewChannelId = String(input?.reviewChannelId || '')
+  const approveRoleIds = [
+    ...new Set((Array.isArray(input?.approveRoleIds) ? input.approveRoleIds : []).map(String))
+  ]
+
+  if (!applyChannelId || !reviewChannelId) {
+    return { ok: false, error: 'Выберите оба канала.' }
+  }
+
+  for (const [label, channelId] of [
+    ['кнопки', applyChannelId],
+    ['анкет', reviewChannelId]
+  ]) {
+    const channel =
+      guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+    if (!channel || !channel.isTextBased?.()) {
+      return { ok: false, error: `Канал ${label} не найден или не является текстовым.` }
+    }
+  }
+
+  const validRoleIds = approveRoleIds.filter(roleId => guild.roles.cache.has(roleId))
+  if (validRoleIds.length !== approveRoleIds.length) {
+    return { ok: false, error: 'Некоторые выбранные роли не найдены на сервере.' }
+  }
+
+  const questions = normalizeQuestions(input?.questions)
+  if (!questions.length) {
+    return { ok: false, error: 'Добавьте хотя бы один вопрос анкеты.' }
+  }
+
+  const store = getStore()
+  store.configs[guild.id] = { applyChannelId, reviewChannelId, approveRoleIds: validRoleIds, questions }
+  saveStore()
+  push()
+  return { ok: true }
+}
+
+async function publishApplicationPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  try {
+    const result = await ensureApplyPanel(guild, true)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+function reportEventByKey(key) {
+  return REPORT_EVENTS.find(event => event.key === key) || null
+}
+
+function reportPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('Отчёты о событиях')
+    .setDescription(
+      'Выбери событие, укажи время с скриншота и приложи скриншот участия. Скриншот успеха нужен только если участие было успешным — файлы можно просто перетащить в форму.\n\nНажми кнопку ниже, чтобы оставить отчёт.'
+    )
+    .setFooter({ text: 'FoxBot • архив отчётов' })
+}
+
+function reportPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('report:open').setLabel('Оставить отчёт').setStyle(ButtonStyle.Primary)
+  )
+}
+
+async function ensureReportPanel(guild, force = false) {
+  const channel =
+    guild.channels.cache.get(REPORT_CHANNEL_ID) ||
+    (await guild.channels.fetch(REPORT_CHANNEL_ID).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «Отчёты о событиях» не найден.' }
+  }
+
+  const store = getReportStore()
+  const panel = store.panels[guild.id]
+  if (panel && panel.channelId === channel.id) {
+    const message = await channel.messages.fetch(panel.messageId).catch(() => null)
+    if (message) {
+      if (force) {
+        await message.edit({ embeds: [reportPanelEmbed()], components: [reportPanelRow()] })
+      }
+      return { ok: true }
+    }
+  }
+
+  const message = await channel.send({
+    embeds: [reportPanelEmbed()],
+    components: [reportPanelRow()]
+  })
+  store.panels[guild.id] = { channelId: channel.id, messageId: message.id }
+  saveReportStore()
+  return { ok: true }
+}
+
+function reportSelectRows(selectedKey = '') {
+  return [
+    ['family', 'Семья, захваты, налёты'],
+    ['events', 'Войны и события']
+  ].map(([group, placeholder]) => {
+    const options = REPORT_EVENTS.filter(event => event.group === group).map(event => ({
+      label: event.label,
+      value: event.key,
+      default: event.key === selectedKey
+    }))
+    return new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`report:pick:${group}`)
+        .setPlaceholder(placeholder)
+        .addOptions(options)
+    )
+  })
+}
+
+async function openReportPicker(interaction) {
+  await interaction.reply({
+    content: 'Выбери событие из списка:',
+    components: reportSelectRows(),
+    ephemeral: true
+  })
+}
+
+async function handleReportSelect(interaction) {
+  const event = reportEventByKey(interaction.values[0])
+  if (!event) {
+    return interaction.update({ content: 'Событие не найдено. Попробуй ещё раз.', components: [] })
+  }
+
+  const rows = reportSelectRows(event.key)
+  rows.push(
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`report:form:${event.key}`)
+        .setLabel('Заполнить отчёт')
+        .setStyle(ButtonStyle.Primary)
+    )
+  )
+
+  await interaction.update({
+    content: `Выбрано: **${event.name}**`,
+    components: rows
+  })
+}
+
+async function showReportModal(interaction, event) {
+  const modal = new ModalBuilder()
+    .setCustomId(`report:modal:${event.key}`)
+    .setTitle('Отчёт о событии')
+
+  modal.addComponents(
+    new LabelBuilder()
+      .setLabel('Наименование события')
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId('event')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(200)
+          .setValue(event.name)
+      ),
+    new LabelBuilder()
+      .setLabel('Время по скриншоту')
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId('time')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(100)
+      ),
+    new LabelBuilder()
+      .setLabel('Скриншот участия')
+      .setDescription('Перетащи изображение в это поле')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('participation')
+          .setMinValues(1)
+          .setMaxValues(1)
+          .setRequired(true)
+          .setFileTypes('image')
+      ),
+    new LabelBuilder()
+      .setLabel('Скриншот успешного участия')
+      .setDescription('Необязательно: если участие было неуспешным')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('success')
+          .setMinValues(0)
+          .setMaxValues(1)
+          .setRequired(false)
+          .setFileTypes('image')
+      )
+  )
+
+  await interaction.showModal(modal)
+}
+
+async function downloadUploadedFile(attachment, name) {
+  if (!attachment?.url) throw new Error('Файл не найден.')
+  const response = await fetch(attachment.url)
+  if (!response.ok) throw new Error(`Не удалось скачать файл (${response.status}).`)
+  const buffer = Buffer.from(await response.arrayBuffer())
+  if (buffer.length > 24 * 1024 * 1024) throw new Error('Файл больше 24 МБ.')
+  return new AttachmentBuilder(buffer, { name })
+}
+
+async function sendReportToArchive(guild, report, files = []) {
+  const channel =
+    guild.channels.cache.get(REPORT_ARCHIVE_CHANNEL_ID) ||
+    (await guild.channels.fetch(REPORT_ARCHIVE_CHANNEL_ID).catch(() => null))
+  if (!channel || !channel.isTextBased?.()) return null
+
+  let message = null
+  if (files.length) {
+    message = await channel.send({ files })
+    const attachments = [...message.attachments.values()]
+    const participation = attachments.find(item => item.name === files[0]?.name) || attachments[0]
+    if (participation) report.participationUrl = participation.url
+    if (files[1]) {
+      const success = attachments.find(item => item.name === files[1].name) || attachments[1]
+      if (success) report.successUrl = success.url
+    }
+  }
+
+  const fields = [
+    { name: '1. Наименование события', value: truncate(report.eventName, 1024) },
+    { name: '2. Время проведения', value: truncate(report.time, 1024) },
+    {
+      name: '3. Скриншот участия',
+      value: report.participationUrl ? `[Открыть скриншот](${report.participationUrl})` : 'Не приложен'
+    }
+  ]
+  if (report.successUrl) {
+    fields.push({
+      name: '4. Скриншот успешного участия',
+      value: `[Открыть скриншот](${report.successUrl})`
+    })
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('Отчёт о событии')
+    .setDescription(`<@${report.userId}> · **${report.displayName}**`)
+    .addFields(fields)
+    .setFooter({ text: `ID: ${report.id}` })
+    .setTimestamp(new Date(report.createdAt))
+
+  if (message) {
+    await message.edit({ embeds: [embed] })
+  } else {
+    message = await channel.send({ embeds: [embed] })
+  }
+
+  report.channelId = channel.id
+  report.messageId = message.id
+  saveReportStore()
+  return message
+}
+
+async function handleReportSubmit(interaction) {
+  const key = interaction.customId.split(':')[2]
+  const event = reportEventByKey(key)
+  const eventName = interaction.fields.getTextInputValue('event').trim()
+  const time = interaction.fields.getTextInputValue('time').trim()
+  const participationFile = interaction.fields.getUploadedFiles('participation')?.first()
+  const successFile = interaction.fields.getUploadedFiles('success')?.first()
+
+  if (!participationFile) {
+    return interaction.reply({
+      content: 'Прикрепи скриншот участия.',
+      ephemeral: true
+    })
+  }
+
+  if (
+    !String(participationFile.contentType || '').startsWith('image/') ||
+    (successFile && !String(successFile.contentType || '').startsWith('image/'))
+  ) {
+    return interaction.reply({
+      content: 'Можно прикреплять только изображения.',
+      ephemeral: true
+    })
+  }
+
+  await interaction.deferReply({ ephemeral: true })
+  const guild = interaction.guild
+  if (!guild) return interaction.editReply({ content: 'Сервер не найден.' })
+
+  const report = {
+    id: crypto.randomUUID(),
+    guildId: guild.id,
+    eventKey: event?.key || key,
+    eventName: eventName || event?.name || 'Событие',
+    time,
+    participationUrl: participationFile.url,
+    successUrl: successFile?.url || '',
+    userId: interaction.user.id,
+    username: interaction.user.username,
+    displayName: interaction.member?.displayName || interaction.user.username,
+    avatar: interaction.user.displayAvatarURL({ size: 128 }),
+    createdAt: new Date().toISOString(),
+    channelId: REPORT_ARCHIVE_CHANNEL_ID,
+    messageId: null
+  }
+
+  const store = getReportStore()
+  const list = store.reports[guild.id] || []
+  list.push(report)
+  store.reports[guild.id] = list
+  saveReportStore()
+
+  const extension = name => path.extname(name || '') || '.png'
+  const files = []
+  try {
+    const downloads = [
+      downloadUploadedFile(
+        participationFile,
+        `participation-${report.id.slice(0, 8)}${extension(participationFile.name)}`
+      )
+    ]
+    if (successFile) {
+      downloads.push(
+        downloadUploadedFile(
+          successFile,
+          `success-${report.id.slice(0, 8)}${extension(successFile.name)}`
+        )
+      )
+    }
+    files.push(...(await Promise.all(downloads)))
+  } catch (error) {
+    console.error('Failed to copy report screenshots:', error)
+  }
+
+  let sent = null
+  try {
+    sent = await sendReportToArchive(guild, report, files)
+  } catch (error) {
+    console.error('Failed to send report:', error)
+  }
+  saveReportStore()
+  push()
+
+  if (!sent) {
+    return interaction.editReply({
+      content: 'Отчёт сохранён, но отправить его в «Архив отчётов» не удалось. Проверь доступ бота к каналу.'
+    })
+  }
+
+  return interaction.editReply({ content: 'Отчёт отправлен в «Архив отчётов».' })
+}
+
+async function publishReportPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  try {
+    const result = await ensureReportPanel(guild, true)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+
+  let channel = null
+  if (channelId) {
+    channel = guild.channels.cache.get(String(channelId)) ||
+      (await guild.channels.fetch(String(channelId)).catch(() => null))
+  }
+  if (!channel) {
+    channel = findTextChannel(guild, /объявл|важн|новост|announce/i)
+  }
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал для объявлений не найден.' }
+  }
+
+  const content = String(text || '').trim()
+  if (!content) return { ok: false, error: 'Текст объявления пуст.' }
+
+  const files = []
+  const urls = Array.isArray(imageUrls) ? imageUrls.filter(Boolean).slice(0, 10) : []
+  const attachImage = async (buffer, name) => {
+    if (!buffer?.length || buffer.length > 24 * 1024 * 1024) return
+    files.push(new AttachmentBuilder(buffer, { name: name || `announcement-${Date.now()}-${files.length}.png` }))
+  }
+  for (const item of urls) {
+    if (item && typeof item === 'object' && item.data) {
+      const buffer = Buffer.from(String(item.data), 'base64')
+      await attachImage(buffer, item.name || `announcement-${Date.now()}-${files.length}.png`)
+      continue
+    }
+    try {
+      const response = await fetch(String(item))
+      if (!response.ok) continue
+      const buffer = Buffer.from(await response.arrayBuffer())
+      await attachImage(buffer)
+    } catch {
+      continue
+    }
+  }
+
+  const payload = { content }
+  if (files.length) payload.files = files
+  const message = await channel.send(payload)
+
+  log('info', 'interaction', `Отправлено объявление в #${channel.name} (${content.slice(0, 60).replace(/\n/g, ' ')})`, {
+    channelId: channel.id,
+    messageId: message.id,
+    images: files.length,
+    guildId: guild.id
+  })
+  push()
+  return { ok: true, messageId: message.id, channelId: channel.id }
+}
+
+async function waitReady(ms = 5000) {
+  const started = Date.now()
+  while (client && !client.isReady() && Date.now() - started < ms) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+}
+
+module.exports = {
+  startBot,
+  stopBot,
+  restartBot,
+  toggleRole,
+  selectGuild,
+  refreshMembers,
+  reviewApplication,
+  saveApplicationConfig,
+  publishApplicationPanel,
+  publishReportPanel,
+  sendReportDigest,
+  sendAnnouncement,
+  isRunning,
+  waitReady,
+  getState: buildState,
+  getLogs,
+  clearLogs
+}
