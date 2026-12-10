@@ -1756,6 +1756,62 @@ async function publishReportPanel() {
   }
 }
 
+async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+
+  let channel = null
+  if (channelId) {
+    channel = guild.channels.cache.get(String(channelId)) ||
+      (await guild.channels.fetch(String(channelId)).catch(() => null))
+  }
+  if (!channel) {
+    channel = findTextChannel(guild, /объявл|важн|новост|announce/i)
+  }
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал для объявлений не найден.' }
+  }
+
+  const content = String(text || '').trim()
+  if (!content) return { ok: false, error: 'Текст объявления пуст.' }
+
+  const files = []
+  const urls = Array.isArray(imageUrls) ? imageUrls.filter(Boolean).slice(0, 10) : []
+  const attachImage = async (buffer, name) => {
+    if (!buffer?.length || buffer.length > 24 * 1024 * 1024) return
+    files.push(new AttachmentBuilder(buffer, { name: name || `announcement-${Date.now()}-${files.length}.png` }))
+  }
+  for (const item of urls) {
+    if (item && typeof item === 'object' && item.data) {
+      const buffer = Buffer.from(String(item.data), 'base64')
+      await attachImage(buffer, item.name || `announcement-${Date.now()}-${files.length}.png`)
+      continue
+    }
+    try {
+      const response = await fetch(String(item))
+      if (!response.ok) continue
+      const buffer = Buffer.from(await response.arrayBuffer())
+      await attachImage(buffer)
+    } catch {
+      continue
+    }
+  }
+
+  const payload = { content }
+  if (files.length) payload.files = files
+  const message = await channel.send(payload)
+
+  log('info', 'interaction', `Отправлено объявление в #${channel.name} (${content.slice(0, 60).replace(/\n/g, ' ')})`, {
+    channelId: channel.id,
+    messageId: message.id,
+    images: files.length,
+    guildId: guild.id
+  })
+  push()
+  return { ok: true, messageId: message.id, channelId: channel.id }
+}
+
 async function waitReady(ms = 5000) {
   const started = Date.now()
   while (client && !client.isReady() && Date.now() - started < ms) {
@@ -1775,6 +1831,7 @@ module.exports = {
   publishApplicationPanel,
   publishReportPanel,
   sendReportDigest,
+  sendAnnouncement,
   isRunning,
   waitReady,
   getState: buildState,

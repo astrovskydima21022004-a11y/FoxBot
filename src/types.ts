@@ -167,6 +167,7 @@ export type FoxBridge = {
   publishApplicationPanel: () => Promise<ActionResult>
   publishReportPanel: () => Promise<ActionResult>
   sendReportDigest: () => Promise<ActionResult & { dateKey?: string; count?: number }>
+  sendAnnouncement: (payload: { channelId?: string; text: string; imageUrls?: Array<string | { data: string; name?: string }> }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

@@ -3,7 +3,7 @@
 const http = require('node:http')
 const crypto = require('node:crypto')
 
-const MAX_BODY = 1_000_000
+const MAX_BODY = 30 * 1024 * 1024
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload)
@@ -118,6 +118,14 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
 
       if (req.method === 'POST' && pathname === '/api/reports/digest') {
         return sendJson(res, 200, normalizeResult(await bot.sendReportDigest()))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/announcement/send') {
+        return sendJson(res, 200, normalizeResult(await bot.sendAnnouncement({
+          channelId: body.channelId,
+          text: body.text,
+          imageUrls: body.imageUrls
+        })))
       }
 
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)

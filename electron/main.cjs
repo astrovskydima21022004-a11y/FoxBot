@@ -13,6 +13,7 @@ const {
   publishApplicationPanel,
   publishReportPanel,
   sendReportDigest,
+  sendAnnouncement,
   isRunning
 } = require('./bot.cjs')
 
@@ -488,6 +489,17 @@ ipcMain.handle('reports:send-digest', async () => {
     }
   }
   return sendReportDigest()
+})
+
+ipcMain.handle('ann:send', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/announcement/send', { body: payload })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return sendAnnouncement(payload)
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {
