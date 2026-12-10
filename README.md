@@ -27,7 +27,7 @@ src/                интерфейс панели (React + Vite)
    ```
 
 3. Задайте токен бота одним из способов:
-   - переменная окружения `DISCORD_TOKEN`;
+   - переменная окружения `DISCORD_TOKEN` или `DISCORD_BOT_TOKEN` (Bothost передаёт токен как `DISCORD_BOT_TOKEN` автоматически);
    - файл `.env` рядом с `index.js` (скопируйте `.env.example`).
 
 4. Команда запуска:
@@ -42,8 +42,15 @@ src/                интерфейс панели (React + Vite)
 
 | Переменная | Обязательна | Описание |
 |---|---|---|
-| `DISCORD_TOKEN` | да | Токен бота |
+| `DISCORD_TOKEN` / `DISCORD_BOT_TOKEN` | да | Токен бота (на Bothost используется `DISCORD_BOT_TOKEN`) |
 | `DATA_DIR` | нет | Каталог данных, по умолчанию `./data` |
+
+### Bothost
+
+- Ветка репозитория: `main`.
+- Главный файл: `index.js` (определяется автоматически).
+- Токен добавлять вручную не нужно: Bothost передаёт его в `DISCORD_BOT_TOKEN`.
+- Данные сохраняются в `/app/data` (Bothost задаёт `DATA_DIR` сам).
 
 ### Обновление на хостинге
 
@@ -58,9 +65,10 @@ npm install --omit=dev
 
 ```bash
 npm install
-npm run dev      # режим разработки
-npm start        # запуск Electron из собранного dist
-npm run dist     # portable-сборка в release/
+npm run dev       # режим разработки
+npm run desktop   # запуск Electron из собранного dist
+npm start         # headless-бот (node index.js)
+npm run dist      # portable-сборка в release/
 ```
 
 Сборка на Windows: `build.ps1`.
