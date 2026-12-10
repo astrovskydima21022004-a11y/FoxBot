@@ -24,6 +24,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
+import {
+  Ban,
+  CalendarDays,
+} from 'lucide-react'
 import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
@@ -522,11 +526,63 @@ function NoGuild() {
 
 function Logs({ state }: { state: BotState }) {
   const logs = state.logs ?? []
-  const levelColor: Record<string, string> = {
-    info: 'text-sky-300/80',
-    warn: 'text-amber-300/90',
-    error: 'text-rose-300/90'
+  const [query, setQuery] = useState('')
+  const [cat, setCat] = useState('all')
+  const [level, setLevel] = useState<'all' | 'info' | 'warn' | 'error'>('all')
+
+  const levelMeta: Record<string, { label: string; cls: string; dot: string }> = {
+    info: { label: 'Информация', cls: 'border-sky-400/25 bg-sky-400/10 text-sky-300', dot: 'bg-sky-400' },
+    warn: { label: 'Предупреждение', cls: 'border-amber-400/25 bg-amber-400/10 text-amber-300', dot: 'bg-amber-400' },
+    error: { label: 'Ошибка', cls: 'border-rose-400/25 bg-rose-400/10 text-rose-300', dot: 'bg-rose-400' },
   }
+
+  const catMeta: Record<string, { label: string; icon: typeof Hash; tint: string }> = {
+    discord: { label: 'Бот', icon: Wifi, tint: 'text-emerald-300/90' },
+    guild: { label: 'Сервер', icon: Server, tint: 'text-fuchsia-300/90' },
+    message: { label: 'Сообщения', icon: Hash, tint: 'text-sky-300/90' },
+    voice: { label: 'Голос', icon: Volume2, tint: 'text-violet-300/90' },
+    channel: { label: 'Каналы', icon: Server, tint: 'text-amber-300/90' },
+    member: { label: 'Участники', icon: Users, tint: 'text-emerald-300/90' },
+    role: { label: 'Роли', icon: ShieldCheck, tint: 'text-rose-300/90' },
+    ban: { label: 'Баны', icon: Ban, tint: 'text-red-300/90' },
+    application: { label: 'Анкеты', icon: ClipboardList, tint: 'text-cyan-300/90' },
+    report: { label: 'Отчёты', icon: FileText, tint: 'text-orange-300/90' },
+    interaction: { label: 'Действия', icon: Bot, tint: 'text-indigo-300/90' },
+  }
+  const cats = ['all', ...Object.keys(catMeta)]
+
+  const filtered = logs.filter(entry => {
+    if (cat !== 'all' && entry.category !== cat) return false
+    if (level !== 'all' && entry.level !== level) return false
+    if (query.trim()) {
+      const q = query.trim().toLowerCase()
+      const hay = `${entry.message} ${entry.category} ${JSON.stringify(entry.details ?? '')}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+
+  const grouped = useMemo(() => {
+    const days = new Map<string, typeof filtered>()
+    for (const entry of filtered) {
+      const d = new Date(entry.at).toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' })
+      const list = days.get(d) ?? []
+      list.push(entry)
+      days.set(d, list)
+    }
+    return [...days.entries()].map(([label, entries]) => ({
+      label,
+      entries: [...entries].reverse(),
+    })).reverse()
+  }, [filtered])
+
+  const counters = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const entry of logs) {
+      counts[entry.category] = (counts[entry.category] ?? 0) + 1
+    }
+    return counts
+  }, [logs])
 
   return (
     <section className="panel p-4 fox-rise">
@@ -535,32 +591,118 @@ function Logs({ state }: { state: BotState }) {
           <ScrollText className="size-3.5 text-[color:var(--fox-accent)]" />
           <h3 className="text-[12px] font-bold">Журнал Discord</h3>
         </div>
-        <span className="text-[9px] text-white/30">{logs.length} записей</span>
+        <span className="text-[9px] text-white/30">{filtered.length} / {logs.length}</span>
       </div>
-      {logs.length === 0 ? (
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="absolute top-1/2 left-2 size-3 -translate-y-1/2 text-white/25" />
+          <input
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder="Поиск по логам…"
+            className="fox-input w-full pl-6 font-mono"
+          />
+        </div>
+        {(['all', 'info', 'warn', 'error'] as const).map(item => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setLevel(item)}
+            className={`fox-btn ${level === item ? 'fox-btn-primary' : 'fox-btn-ghost'}`}
+          >
+            {item === 'all' ? 'Все' : item}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {cats.map(id => {
+          const meta = catMeta[id]
+          const Icon = meta?.icon ?? ScrollText
+          const count = id === 'all' ? logs.length : counters[id] ?? 0
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setCat(id)}
+              className={`flex items-center gap-1.5 rounded-[8px] border px-2 py-1 text-[9px] ${
+                cat === id
+                  ? 'border-[color:var(--fox-accent)]/40 bg-[color:var(--fox-accent)]/10 text-white/85'
+                  : 'border-white/[0.06] bg-white/[0.015] text-white/45'
+              }`}
+            >
+              <Icon className={`size-3 ${meta?.tint ?? 'text-white/50'}`} />
+              {meta?.label ?? 'Все'}
+              <span className={`rounded-[5px] px-1 font-mono text-[7.5px] ${
+                cat === id ? 'bg-white/10 text-white/70' : 'bg-white/[0.05] text-white/30'
+              }`}>
+                {count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {filtered.length === 0 ? (
         <div className="mt-4 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-6 text-center text-[10px] text-white/30">
-          Логов пока нет.
+          Логов по фильтру нет.
         </div>
       ) : (
-        <div className="mt-3 flex max-h-[calc(100vh-300px)] flex-col gap-1 overflow-y-auto">
-          {[...logs].reverse().map((entry, index) => (
-            <div
-              key={`${entry.at}-${index}`}
-              className="flex flex-col gap-0.5 rounded-[9px] border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5"
-            >
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[8.5px] text-white/25">{new Date(entry.at).toLocaleString('ru-RU')}</span>
-                <span className={`font-mono text-[8.5px] font-bold uppercase ${levelColor[entry.level] ?? 'text-white/40'}`}>
-                  {entry.level}
-                </span>
-                <span className="font-mono text-[8.5px] text-white/40">{entry.category}</span>
+        <div className="mt-3 flex max-h-[calc(100vh-400px)] flex-col gap-3 overflow-y-auto pr-1">
+          {grouped.map(group => (
+            <div key={group.label}>
+              <div className="flex items-center gap-2 px-0.5 pb-1.5">
+                <CalendarDays className="size-3 text-white/25" />
+                <span className="text-[9px] font-bold tracking-[0.14em] text-white/35 uppercase">{group.label}</span>
+                <span className="h-px flex-1 bg-white/[0.06]" />
+                <span className="font-mono text-[8px] text-white/25">{group.entries.length}</span>
               </div>
-              <div className="text-[9.5px] leading-snug text-white/80">{entry.message}</div>
-              {entry.details && (
-                <div className="font-mono text-[8.5px] break-all text-white/35">
-                  {typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details)}
-                </div>
-              )}
+              <div className="flex flex-col gap-1">
+                {group.entries.map(entry => {
+                  const meta = catMeta[entry.category]
+                  const Icon = meta?.icon ?? ScrollText
+                  const lv = levelMeta[entry.level]
+                  return (
+                    <div
+                      key={`${entry.at}-${entry.category}-${entry.message}`}
+                      className="group flex items-start gap-2.5 rounded-[9px] border border-white/[0.05] bg-white/[0.015] px-2.5 py-2 transition-colors hover:border-white/[0.1] hover:bg-white/[0.03]"
+                    >
+                      <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-[7px] border ${
+                        entry.level === 'error'
+                          ? 'border-rose-400/20 bg-rose-400/[0.08]'
+                          : entry.level === 'warn'
+                            ? 'border-amber-400/20 bg-amber-400/[0.08]'
+                            : 'border-white/[0.06] bg-white/[0.02]'
+                      } ${meta?.tint ?? 'text-white/35'}`}>
+                        <Icon className="size-3" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-mono text-[8.5px] text-white/25">
+                            {new Date(entry.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </span>
+                          {lv && (
+                            <span className={`inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-px font-mono text-[7.5px] font-bold uppercase ${lv.cls}`}>
+                              <span className={`size-1 rounded-full ${lv.dot}`} />
+                              {lv.label}
+                            </span>
+                          )}
+                          <span className={`font-mono text-[8.5px] ${meta?.tint ?? 'text-white/40'}`}>
+                            {meta?.label ?? entry.category}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[9.5px] leading-snug break-words text-white/80">{entry.message}</div>
+                        {entry.details && (
+                          <div className="mt-0.5 font-mono text-[8.5px] break-all text-white/35">
+                            {typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           ))}
         </div>

@@ -611,7 +611,10 @@ async function startBot(token, onState) {
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMembers
+        GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.GuildVoiceStates
       ]
     })
 
@@ -636,6 +639,207 @@ async function startBot(token, onState) {
     client.on(Events.GuildMemberRemove, () => push())
     client.on(Events.GuildMemberUpdate, () => push())
     client.on(Events.GuildUpdate, () => push())
+
+    client.on(Events.MessageCreate, message => {
+      if (!message.guild || message.system) return
+      if (message.author?.bot && message.author.id === client.user?.id) return
+      const author = message.author?.tag || '?'
+      const channel = message.channel?.name || '<канал>'
+      const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      log('info', 'message', `Сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
+        channelId: message.channelId,
+        messageId: message.id,
+        attachments: message.attachments?.size || 0,
+        embeds: message.embeds?.length || 0
+      })
+    })
+    client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+      if (!newMessage?.guild || newMessage.system) return
+      if (newMessage.author?.bot) return
+      const was = (oldMessage?.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      const now = (newMessage.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      if (was === now) return
+      const author = newMessage.author?.tag || '?'
+      const channel = newMessage.channel?.name || '<канал>'
+      log('info', 'message', `${author} отредактировал сообщение в #${channel}`, {
+        channelId: newMessage.channelId,
+        messageId: newMessage.id,
+        from: was,
+        to: now,
+        channel: newMessage.channel?.name
+      })
+    })
+    client.on(Events.MessageDelete, message => {
+      if (!message?.guild) return
+      const author = message.author?.tag || message.author?.username || '?'
+      const channel = message.channel?.name || '<канал>'
+      const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      log('warn', 'message', `Удалено сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
+        channelId: message.channelId,
+        messageId: message.id,
+        channel: message.channel?.name
+      })
+    })
+    client.on(Events.MessageBulkDelete, messages => {
+      const channel = messages.first()?.channel?.name || '<канал>'
+      log('warn', 'message', `Массовое удаление: ${messages.size} сообщений в #${channel}`, {
+        channel: messages.first()?.channel?.name,
+        channelId: messages.first()?.channelId,
+        count: messages.size
+      })
+    })
+    client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+      const user = newState.member?.user?.tag || oldState.member?.user?.tag || newState.id || '?'
+      const userId = newState.id || oldState.id || '?'
+      const oldChannel = oldState.channel
+      const newChannel = newState.channel
+      const at = (channel, name) => ({ userId, channelId: channel?.id, channel: channel?.name })
+
+      if (!oldChannel && newChannel) {
+        log('info', 'voice', `${user} зашёл в голосовой канал #${newChannel.name}`, at(newChannel))
+      } else if (oldChannel && !newChannel) {
+        log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}`, at(oldChannel))
+      } else if (oldChannel && newChannel && oldChannel.id !== newChannel.id) {
+        log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}`, at(newChannel))
+      }
+
+      if (newChannel && newState.streaming !== oldState.streaming) {
+        log('info', 'voice', newState.streaming ? `${user} начал стрим в #${newChannel.name}` : `${user} закончил стрим в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfVideo !== oldState.selfVideo) {
+        log('info', 'voice', newState.selfVideo ? `${user} включил камеру в #${newChannel.name}` : `${user} выключил камеру в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfMute !== oldState.selfMute) {
+        log('info', 'voice', newState.selfMute ? `${user} заглушил микрофон в #${newChannel.name}` : `${user} включил микрофон в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.selfDeaf !== oldState.selfDeaf) {
+        log('info', 'voice', newState.selfDeaf ? `${user} отключил звук в #${newChannel.name}` : `${user} включил звук в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.mute !== oldState.mute) {
+        log('warn', 'voice', newState.mute ? `${user} заглушен админом в #${newChannel.name}` : `${user} разглушен админом в #${newChannel.name}`, at(newChannel))
+      }
+      if (newChannel && newState.deaf !== oldState.deaf) {
+        log('warn', 'voice', newState.deaf ? `${user} отключён от звука админом в #${newChannel.name}` : `${user} подключён к звуку админом в #${newChannel.name}`, at(newChannel))
+      }
+    })
+    client.on(Events.ChannelCreate, channel => {
+      if (!channel.guild) return
+      log('info', 'channel', `Создан канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+    })
+    client.on(Events.ChannelDelete, channel => {
+      if (!channel.guild) return
+      log('warn', 'channel', `Удалён канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+    })
+    client.on(Events.ChannelUpdate, (oldChannel, newChannel) => {
+      if (!newChannel?.guild || !oldChannel) return
+      if (oldChannel.name !== newChannel.name) {
+        log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}`, { channelId: newChannel.id, type: newChannel.type })
+      }
+    })
+    client.on(Events.ThreadCreate, thread => {
+      if (!thread?.guild) return
+      log('info', 'channel', `Создана ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
+    })
+    client.on(Events.ThreadDelete, thread => {
+      if (!thread?.guild) return
+      log('warn', 'channel', `Удалена ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
+    })
+    client.on(Events.ThreadUpdate, (oldThread, newThread) => {
+      if (!newThread?.guild || !oldThread) return
+      if (oldThread.name !== newThread.name) {
+        log('info', 'channel', `Ветка «${oldThread.name}» переименована в «${newThread.name}»`, { channelId: newThread.id })
+      }
+    })
+    client.on(Events.GuildMemberAdd, member => {
+      log('info', 'member', `Присоединился: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      push()
+    })
+    client.on(Events.GuildMemberRemove, member => {
+      log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      push()
+    })
+    client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+      if (!oldMember || !newMember) return
+      const user = newMember.user?.tag || newMember.id
+      if (oldMember.nickname !== newMember.nickname) {
+        log('info', 'member', `Сменил ник: ${user}`, {
+          memberId: newMember.id,
+          from: oldMember.nickname || '<без ника>',
+          to: newMember.nickname || '<без ника>'
+        })
+      }
+      const oldIds = new Set(oldMember.roles?.cache?.keys?.() ?? [])
+      const newIds = new Set(newMember.roles?.cache?.keys?.() ?? [])
+      const added = [...newIds].filter(id => !oldIds.has(id) && id !== newMember.guild?.id)
+      const removed = [...oldIds].filter(id => !newIds.has(id) && id !== newMember.guild?.id)
+      for (const roleId of added) {
+        const role = newMember.guild?.roles?.cache?.get(roleId)
+        log('info', 'role', `${user} получил роль «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+      }
+      for (const roleId of removed) {
+        const role = oldMember.guild?.roles?.cache?.get(roleId)
+        log('warn', 'role', `${user} лишился роли «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+      }
+      push()
+    })
+    client.on(Events.GuildRoleCreate, role => {
+      log('info', 'role', `Создана роль «${role.name}»`, { roleId: role.id })
+    })
+    client.on(Events.GuildRoleDelete, role => {
+      log('warn', 'role', `Удалена роль «${role.name}»`, { roleId: role.id })
+    })
+    client.on(Events.GuildRoleUpdate, (oldRole, newRole) => {
+      if (oldRole && newRole && oldRole.name !== newRole.name) {
+        log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»`, { roleId: newRole.id })
+      }
+    })
+    client.on(Events.GuildBanAdd, ban => {
+      log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    })
+    client.on(Events.GuildBanRemove, ban => {
+      log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    })
+    client.on(Events.MessageReactionAdd, (reaction, reactor) => {
+      if (!reaction?.message?.guild) return
+      if (reactor?.bot) return
+      const author = reactor?.user?.tag || '?'
+      const channel = reaction.message.channel?.name || '<канал>'
+      const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
+      log('info', 'message', `${author} добавил реакцию ${emoji} в #${channel}`, {
+        channelId: reaction.message.channelId,
+        messageId: reaction.message.id,
+        emoji
+      })
+    })
+    client.on(Events.MessageReactionRemove, (reaction, reactor) => {
+      if (!reaction?.message?.guild) return
+      if (reactor?.bot) return
+      const author = reactor?.user?.tag || '?'
+      const channel = reaction.message.channel?.name || '<канал>'
+      const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
+      log('info', 'message', `${author} убрал реакцию ${emoji} в #${channel}`, {
+        channelId: reaction.message.channelId,
+        messageId: reaction.message.id,
+        emoji
+      })
+    })
+    client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
+      if (!oldGuild || !newGuild) return
+      if (oldGuild.name !== newGuild.name) {
+        log('info', 'guild', `Сервер переименован: «${oldGuild.name}» → «${newGuild.name}»`, { guildId: newGuild.id })
+      }
+    })
+    client.on(Events.GuildEmojiCreate, emoji => {
+      log('info', 'role', `Добавлен эмодзи ${emoji.name}`, { emojiId: emoji.id })
+    })
+    client.on(Events.GuildEmojiDelete, emoji => {
+      log('warn', 'role', `Удалён эмодзи ${emoji.name}`, { emojiId: emoji.id })
+    })
+    client.on(Events.GuildEmojiUpdate, (oldEmoji, newEmoji) => {
+      if (oldEmoji && newEmoji && oldEmoji.name !== newEmoji.name) {
+        log('info', 'role', `Эмодзи ${oldEmoji.name} переименован в ${newEmoji.name}`, { emojiId: newEmoji.id })
+      }
+    })
 
     client.on(Events.InteractionCreate, interaction => {
       handleInteraction(interaction).catch(async error => {
