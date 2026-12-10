@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCw,
   Search,
+  ScrollText,
   Server,
   ShieldCheck,
   Square,
@@ -27,7 +28,7 @@ import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, 
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -36,6 +37,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'channels', label: 'Каналы', hint: 'Текстовые и голосовые', icon: Hash },
   { id: 'applications', label: 'Анкеты', hint: 'Заявки кандидатов и одобрение', icon: ClipboardList },
   { id: 'reports', label: 'Отчёты', hint: 'Отчёты о событиях', icon: FileText },
+  { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
 ]
 
 function fmtDate(value?: string | null) {
@@ -514,6 +516,55 @@ function NoGuild() {
           Остановить
         </button>
       </div>
+    </section>
+  )
+}
+
+function Logs({ state }: { state: BotState }) {
+  const logs = state.logs ?? []
+  const levelColor: Record<string, string> = {
+    info: 'text-sky-300/80',
+    warn: 'text-amber-300/90',
+    error: 'text-rose-300/90'
+  }
+
+  return (
+    <section className="panel p-4 fox-rise">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ScrollText className="size-3.5 text-[color:var(--fox-accent)]" />
+          <h3 className="text-[12px] font-bold">Журнал Discord</h3>
+        </div>
+        <span className="text-[9px] text-white/30">{logs.length} записей</span>
+      </div>
+      {logs.length === 0 ? (
+        <div className="mt-4 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-6 text-center text-[10px] text-white/30">
+          Логов пока нет.
+        </div>
+      ) : (
+        <div className="mt-3 flex max-h-[calc(100vh-300px)] flex-col gap-1 overflow-y-auto">
+          {[...logs].reverse().map((entry, index) => (
+            <div
+              key={`${entry.at}-${index}`}
+              className="flex flex-col gap-0.5 rounded-[9px] border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5"
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[8.5px] text-white/25">{new Date(entry.at).toLocaleString('ru-RU')}</span>
+                <span className={`font-mono text-[8.5px] font-bold uppercase ${levelColor[entry.level] ?? 'text-white/40'}`}>
+                  {entry.level}
+                </span>
+                <span className="font-mono text-[8.5px] text-white/40">{entry.category}</span>
+              </div>
+              <div className="text-[9.5px] leading-snug text-white/80">{entry.message}</div>
+              {entry.details && (
+                <div className="font-mono text-[8.5px] break-all text-white/35">
+                  {typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details)}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -1111,6 +1162,7 @@ export default function App() {
                   {tab === 'channels' && <ChannelsTab guild={guild} />}
                   {tab === 'applications' && <Applications state={state} guild={guild} />}
                   {tab === 'reports' && <Reports state={state} />}
+                  {tab === 'logs' && <Logs state={state} />}
                 </>
               )}
             </div>

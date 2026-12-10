@@ -82,6 +82,14 @@ export type ActionResult = {
   message?: string
 }
 
+export type LogEntry = {
+  at: string
+  level: 'info' | 'warn' | 'error'
+  category: string
+  message: string
+  details?: Record<string, unknown> | string
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -128,6 +136,7 @@ export type BotState = {
   applications?: Application[]
   applicationConfig?: ApplicationConfig | null
   reports?: EventReport[]
+  logs?: LogEntry[]
 }
 
 export type RoleToggle = {

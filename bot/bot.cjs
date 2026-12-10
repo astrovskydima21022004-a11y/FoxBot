@@ -19,6 +19,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { getDataDir } = require('./data-dir.cjs')
+const { log } = require('./logger.cjs')
 
 let client = null
 let emit = () => {}
@@ -486,7 +487,8 @@ function buildState() {
       guild: null,
       applications: [],
       applicationConfig: null,
-      reports: []
+      reports: [],
+      logs: getLogs()
     }
   }
 
@@ -578,7 +580,8 @@ function buildState() {
     guild: guildData,
     applications: guild ? applicationsFor(guild.id) : [],
     applicationConfig: guild ? getConfig(guild) : null,
-    reports: guild ? reportsFor(guild.id) : []
+    reports: guild ? reportsFor(guild.id) : [],
+    logs: getLogs()
   }
 }
 
@@ -612,8 +615,21 @@ async function startBot(token, onState) {
       ]
     })
 
+    client.on(Events.ClientReady, readyClient => {
+      log('info', 'discord', `Бот запущен: ${readyClient.user?.tag || readyClient.user?.username}`)
+    })
     client.on(Events.Error, err => {
-      errorText = friendly(err?.message || err)
+      const message = friendly(err?.message || err)
+      errorText = message
+      log('error', 'discord', message)
+    })
+    client.on(Events.GuildCreate, guild => {
+      log('info', 'guild', `Бот добавлен на сервер «${guild.name}» (${guild.id})`)
+      push()
+    })
+    client.on(Events.GuildDelete, guild => {
+      log('warn', 'guild', `Бот удалён с сервера «${guild.name}» (${guild.id})`)
+      push()
     })
     client.on(Events.GuildCreate, () => push())
     client.on(Events.GuildMemberAdd, () => push())
@@ -624,6 +640,7 @@ async function startBot(token, onState) {
     client.on(Events.InteractionCreate, interaction => {
       handleInteraction(interaction).catch(async error => {
         console.error('Application interaction error:', error)
+        log('error', 'interaction', String(error?.message || error))
         try {
           if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
             await interaction.reply({
@@ -702,6 +719,7 @@ async function toggleRole({ guildId, memberId, roleId, add }) {
   if (role.managed) throw new Error('Этой ролью управляет интеграция')
   if (add) await member.roles.add(role)
   else await member.roles.remove(role)
+  log('info', 'role', `Участнику ${member.user?.tag || member.id} ${add ? 'выдана' : 'снята'} роль «${role.name}»`, { guildId: guild.id })
   push()
 }
 
@@ -1107,6 +1125,7 @@ async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') 
   application.reviewedAt = new Date().toISOString()
   application.reviewedBy = reviewer
   saveStore()
+  log('info', 'application', `${approve ? 'Одобрена' : 'Отклонена'} анкета ${application.username || application.userId} (${id})`, { reviewer, guildId: application.guildId })
   await updateReviewMessage(guild, application).catch(() => {})
   push()
 
@@ -1116,7 +1135,9 @@ async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') 
 async function handleInteraction(interaction) {
   if (!interaction.inGuild()) return
 
+  const user = interaction.user?.tag || interaction.user?.username || '?'
   if (interaction.isButton()) {
+    log('info', 'interaction', `Кнопка (${user}): ${interaction.customId}`)
     if (interaction.customId === 'apply:start') return startApplicationSession(interaction)
     if (interaction.customId.startsWith('apply:next:')) return continueApplicationSession(interaction)
     if (interaction.customId === 'report:open') return openReportPicker(interaction)
@@ -1133,14 +1154,17 @@ async function handleInteraction(interaction) {
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('report:pick:')) {
+    log('info', 'interaction', `Выбор события (${user}): ${interaction.values?.[0] || ''}`)
     return handleReportSelect(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('apply:modal:')) {
+    log('info', 'interaction', `Отправлена анкета (${user})`)
     return handleApplicationSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('report:modal:')) {
+    log('info', 'interaction', `Отправлен отчёт (${user})`)
     return handleReportSubmit(interaction)
   }
 }
@@ -1536,5 +1560,7 @@ module.exports = {
   sendReportDigest,
   isRunning,
   waitReady,
-  getState: buildState
+  getState: buildState,
+  getLogs,
+  clearLogs
 }

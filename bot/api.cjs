@@ -77,6 +77,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getState())
       }
 
+      if (req.method === 'GET' && pathname === '/api/logs') {
+        return sendJson(res, 200, { ok: true, logs: bot.getLogs() })
+      }
+
       const body = req.method === 'POST' ? await readBody(req) : {}
 
       if (req.method === 'POST' && pathname === '/api/bot/restart') {
