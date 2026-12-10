@@ -1,0 +1,9 @@
+node_modules
+dist
+release
+FoxBot-App
+data
+_tools
+.git
+.env
+*.log

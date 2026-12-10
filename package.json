@@ -9,11 +9,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node -e \"console.log('FoxBot: UI build skipped; use npm run build:ui')\"",
+    "build:ui": "tsc --noEmit && vite build",
     "start": "node index.js",
     "desktop": "electron .",
     "bot": "node index.js",
-    "dist": "npm run build && electron-builder --win portable"
+    "dist": "npm run build:ui && electron-builder --win portable"
   },
   "dependencies": {
     "discord.js": "^14.25.1",
