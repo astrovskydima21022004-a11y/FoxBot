@@ -19,7 +19,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { getDataDir } = require('./data-dir.cjs')
-const { log } = require('./logger.cjs')
+const { log, getLogs, clearLogs } = require('./logger.cjs')
 
 let client = null
 let emit = () => {}
