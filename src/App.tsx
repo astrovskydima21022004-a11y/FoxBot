@@ -1,0 +1,1096 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  Bot,
+  Check,
+  ChevronRight,
+  ClipboardList,
+  FileText,
+  Hash,
+  KeyRound,
+  LayoutDashboard,
+  Loader2,
+  Minus,
+  Power,
+  RefreshCw,
+  RotateCw,
+  Search,
+  Server,
+  ShieldCheck,
+  Square,
+  Users,
+  Volume2,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react'
+import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
+import Applications from './pages/Applications'
+import Reports from './pages/Reports'
+
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports'
+
+const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
+  { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
+  { id: 'members', label: 'Участники', hint: 'Состав сервера и роли', icon: Users },
+  { id: 'roles', label: 'Роли', hint: 'Иерархия и права', icon: ShieldCheck },
+  { id: 'channels', label: 'Каналы', hint: 'Текстовые и голосовые', icon: Hash },
+  { id: 'applications', label: 'Анкеты', hint: 'Заявки кандидатов и одобрение', icon: ClipboardList },
+  { id: 'reports', label: 'Отчёты', hint: 'Отчёты о событиях', icon: FileText },
+]
+
+function fmtDate(value?: string | null) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+function initials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase())
+      .join('') || '?'
+  )
+}
+
+function roleStyle(color: string) {
+  const safe = /^#[0-9a-f]{6}$/i.test(color) ? color : '#ff3052'
+  return { borderColor: `${safe}55`, background: `${safe}18`, color: '#f2dfe5' }
+}
+
+function Logo({ size = 40 }: { size?: number }) {
+  return (
+    <div
+      className="relative grid shrink-0 place-items-center overflow-hidden rounded-[12px] border border-[color:var(--fox-line-strong)] bg-black"
+      style={{ width: size, height: size }}
+    >
+      <svg viewBox="0 0 64 64" width={size * 0.74} height={size * 0.74} aria-hidden="true">
+        <defs>
+          <linearGradient id="foxGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffb066" />
+            <stop offset="55%" stopColor="#ff7a00" />
+            <stop offset="100%" stopColor="#c73b00" />
+          </linearGradient>
+        </defs>
+        <path d="M8 10l13 9h22l13-9-3 21c0 14-9 23-21 23S11 45 11 31L8 10z" fill="url(#foxGrad)" />
+        <path d="M24 30h6l-3 4-3-4zm10 0h6l-3 4-3-4z" fill="#1a0d05" />
+        <path d="M32 40l-5 5h10l-5-5z" fill="#1a0d05" opacity="0.75" />
+      </svg>
+    </div>
+  )
+}
+
+function StatusPill({ state }: { state: BotState }) {
+  if (state.starting || (state.running && !state.ready)) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-1 text-[9.5px] font-semibold text-amber-200/75">
+        <Loader2 className="size-3 fox-spin" /> Подключение
+      </span>
+    )
+  }
+  if (state.ready) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.05] px-2.5 py-1 text-[9.5px] font-semibold text-emerald-200/70">
+        <Wifi className="size-3" /> В сети
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 py-1 text-[9.5px] font-semibold text-white/35">
+      <WifiOff className="size-3" /> Офлайн
+    </span>
+  )
+}
+
+function TitleBar({ state }: { state: BotState }) {
+  const api = bridge()
+  const label = state.ready ? 'бот в сети' : state.starting ? 'подключение' : 'офлайн'
+  return (
+    <div
+      className="drag-region flex h-9 shrink-0 items-center gap-2.5 border-b border-[color:var(--fox-line)] bg-[#08070b] px-4"
+      onDoubleClick={event => {
+        if ((event.target as HTMLElement).closest('button')) return
+        api?.winToggleMaximize()
+      }}
+    >
+      <span
+        className={`size-1.5 rounded-full ${
+          state.ready ? 'bg-emerald-400' : state.starting ? 'bg-amber-300 fox-pulse' : 'bg-white/20'
+        }`}
+      />
+      <span className="text-[8.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">FoxBot · {label}</span>
+      <span className="ml-3 hidden text-[8.5px] tracking-[0.12em] text-white/15 uppercase sm:block">
+        локальный discord-бот
+      </span>
+      <div className="no-drag ml-auto flex items-center gap-0.5">
+        <button type="button" onClick={() => api?.winMinimize()} title="Свернуть" className="win-btn">
+          <Minus className="size-3.5" />
+        </button>
+        <button type="button" onClick={() => api?.winToggleMaximize()} title="Развернуть" className="win-btn">
+          <Square className="size-3" />
+        </button>
+        <button type="button" onClick={() => api?.winClose()} title="Закрыть" className="win-btn win-btn-close">
+          <X className="size-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SidebarAction({
+  icon: Icon,
+  label,
+  onClick,
+  disabled,
+  variant = 'ghost',
+}: {
+  icon: typeof Power
+  label: string
+  onClick?: () => void
+  disabled?: boolean
+  variant?: 'ghost' | 'primary' | 'danger'
+}) {
+  const tone =
+    variant === 'primary'
+      ? 'fox-btn-primary'
+      : variant === 'danger'
+        ? 'fox-btn-ghost text-rose-200/60 hover:text-rose-100'
+        : 'fox-btn-ghost'
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={`fox-btn w-full justify-start px-2.5 py-2 ${tone}`}>
+      <Icon className="size-3.5" />
+      {label}
+    </button>
+  )
+}
+
+function Sidebar({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab: Tab) => void }) {
+  const api = bridge()
+  const guild = state.guild
+  const channelCount = guild ? guild.channels.filter(channel => channel.type !== 'category').length : 0
+  const pendingApplications = state.applications?.filter(application => application.status === 'pending').length || 0
+  const counts: Partial<Record<Tab, string>> = guild
+    ? {
+        members: String(guild.memberCount),
+        roles: String(guild.roles.length),
+        channels: String(channelCount),
+        applications: pendingApplications > 0 ? String(pendingApplications) : undefined,
+      }
+    : {}
+
+  return (
+    <aside className="flex w-[236px] shrink-0 flex-col border-r border-[color:var(--fox-line)] bg-[#0b0910]">
+      <div className="flex items-center gap-2.5 px-4 pt-4 pb-4">
+        <Logo size={38} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[14px] leading-none font-bold tracking-tight">FoxBot</span>
+            <span className="rounded border border-[color:var(--fox-line)] px-1 py-0.5 text-[7px] font-bold tracking-[0.12em] text-white/30 uppercase">
+              beta
+            </span>
+          </div>
+          <div className="mt-1 text-[7.5px] tracking-[0.2em] text-white/30 uppercase">discord panel</div>
+        </div>
+      </div>
+
+      <div className="px-3">
+        <div className="rounded-xl border border-[color:var(--fox-line)] bg-white/[0.018] px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className={`size-1.5 rounded-full ${
+                state.ready ? 'bg-emerald-400' : state.starting ? 'bg-amber-300 fox-pulse' : 'bg-white/20'
+              }`}
+            />
+            <span className="text-[10px] font-semibold text-white/65">
+              {state.ready ? 'В сети' : state.starting ? 'Подключение' : 'Офлайн'}
+            </span>
+          </div>
+          <div className="mt-1 truncate text-[9px] text-white/35">
+            {state.bot?.name ?? (state.configured ? 'Бот не запущен' : 'Токен не настроен')}
+          </div>
+        </div>
+      </div>
+
+      <nav className="mt-4 flex flex-col gap-0.5 px-2.5">
+        <div className="px-2.5 pb-1.5 text-[7.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">Сервер</div>
+        {NAV.map(item => {
+          const Icon = item.icon
+          const active = tab === item.id && state.ready
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={!state.ready}
+              onClick={() => onTab(item.id)}
+              className={`nav-item ${active ? 'nav-item-active' : ''}`}
+            >
+              <Icon className="size-3.5 shrink-0" />
+              <span className="truncate">{item.label}</span>
+              {counts[item.id] && (
+                <span className="ml-auto font-mono text-[8px] text-white/30">{counts[item.id]}</span>
+              )}
+            </button>
+          )
+        })}
+        {!state.ready && (
+          <div className="px-2.5 pt-2 text-[9px] leading-relaxed text-white/30">
+            Разделы откроются после подключения к Discord.
+          </div>
+        )}
+      </nav>
+
+      <div className="mt-auto flex flex-col gap-1 px-3 pt-4 pb-3">
+        <div className="px-1 pb-1 text-[7.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">Управление</div>
+        {state.ready ? (
+          <>
+            <SidebarAction icon={RefreshCw} label="Обновить" onClick={() => api?.refresh()} />
+            <SidebarAction icon={RotateCw} label="Перезапустить" onClick={() => api?.restart()} />
+            <SidebarAction icon={Power} label="Остановить" variant="danger" onClick={() => api?.stop()} />
+          </>
+        ) : (
+          <SidebarAction
+            icon={Power}
+            label={state.starting ? 'Подключение…' : 'Запустить'}
+            variant="primary"
+            disabled={state.starting || !state.configured}
+            onClick={() => api?.start()}
+          />
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function PageHeader({
+  state,
+  title,
+  hint,
+}: {
+  state: BotState
+  title: string
+  hint: string
+}) {
+  const api = bridge()
+  return (
+    <header className="flex h-[62px] shrink-0 items-center gap-4 border-b border-[color:var(--fox-line)] bg-[#0a080d]/70 px-6 backdrop-blur-xl">
+      <div className="min-w-0">
+        <h1 className="truncate text-[15px] leading-tight font-bold tracking-tight">{title}</h1>
+        <p className="mt-0.5 truncate text-[9.5px] text-white/35">{hint}</p>
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        {state.guild && (
+          <div className="hidden items-center gap-1.5 rounded-lg border border-[color:var(--fox-line)] bg-white/[0.025] px-2 py-1.5 sm:flex">
+            <Server className="size-3 text-white/35" />
+            <select
+              value={state.guildId ?? state.guild.id}
+              onChange={event => api?.selectGuild(event.target.value)}
+              className="no-drag max-w-[200px] bg-transparent text-[10px] font-semibold text-white/55 outline-none"
+            >
+              {state.guilds.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <StatusPill state={state} />
+        {state.bot && (
+          <div className="hidden items-center gap-1.5 rounded-lg border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1.5 text-[9.5px] text-white/35 md:flex">
+            <Bot className="size-3 text-[color:var(--fox-accent)]" />
+            {state.bot.name}
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function Setup({ state }: { state: BotState }) {
+  const api = bridge()
+  const [token, setToken] = useState('')
+  const [localError, setLocalError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (state.error) setSaving(false)
+    if (state.configured && state.starting) setSaving(false)
+  }, [state.error, state.configured, state.starting])
+
+  const save = async () => {
+    const value = token.trim()
+    if (value.length < 20) {
+      setLocalError('Вставьте полный токен бота.')
+      return
+    }
+    setLocalError('')
+    setSaving(true)
+    await api?.saveToken(value)
+    setToken('')
+  }
+
+  const steps: [string, string, string][] = [
+    ['01', 'Создай приложение', 'Developer Portal → New Application.'],
+    ['02', 'Настрой бота', 'Вкладка «Бот» → Reset Token. Включи Server Members Intent.'],
+    ['03', 'Добавь на сервер', '«Установка» → области bot и applications.commands.'],
+    ['04', 'Подними роль', 'Роль бота должна быть выше управляемых ролей.'],
+  ]
+
+  return (
+    <div className="mx-auto max-w-[860px] fox-rise">
+      <div className="mb-5 flex items-center gap-3">
+        <Logo size={46} />
+        <div>
+          <h2 className="text-[19px] font-bold tracking-tight">Подключение FoxBot</h2>
+          <p className="text-[10.5px] text-white/30">Один токен — и панель управления сервером готова.</p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-[1.05fr_0.95fr]">
+        <section className="panel p-5">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="size-3.5 text-[color:var(--fox-accent)]" />
+            <h3 className="text-[12px] font-bold">Что сделать в Developer Portal</h3>
+          </div>
+          <div className="mt-3 flex flex-col gap-1.5">
+            {steps.map(([num, title, text]) => (
+              <div key={num} className="flex gap-3 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
+                <span className="font-mono text-[9px] text-[color:var(--fox-accent)]/80">{num}</span>
+                <div>
+                  <div className="text-[10.5px] font-semibold text-white/70">{title}</div>
+                  <div className="mt-0.5 text-[9.5px] leading-relaxed text-white/30">{text}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="fox-btn fox-btn-ghost mt-3"
+            onClick={() => api?.openExternal('https://discord.com/developers/applications')}
+          >
+            Открыть Developer Portal
+          </button>
+        </section>
+
+        <section className="panel p-5">
+          <div className="flex items-center gap-2">
+            <KeyRound className="size-3.5 text-[color:var(--fox-accent)]" />
+            <h3 className="text-[12px] font-bold">Токен бота</h3>
+          </div>
+          <p className="mt-1.5 text-[9.5px] leading-relaxed text-white/30">
+            Шифруется средствами Windows и хранится только на этом компьютере.
+          </p>
+          <input
+            type="password"
+            value={token}
+            onChange={event => setToken(event.target.value)}
+            onKeyDown={event => event.key === 'Enter' && save()}
+            placeholder="Вставьте токен бота"
+            autoComplete="off"
+            spellCheck={false}
+            className="fox-input mt-3 font-mono"
+          />
+          {(localError || state.error) && (
+            <div className="mt-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.05] px-2.5 py-2 text-[9.5px] leading-relaxed text-rose-200/75">
+              {localError || state.error}
+            </div>
+          )}
+          <button type="button" disabled={saving} onClick={save} className="fox-btn fox-btn-primary mt-3 w-full">
+            {saving ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />}
+            {saving ? 'Сохраняю…' : 'Сохранить и запустить'}
+          </button>
+          <div className="mt-2 text-center text-[8.5px] text-white/30">
+            Токен не возвращается в интерфейс после сохранения
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function OfflineCard({ state }: { state: BotState }) {
+  const api = bridge()
+  const connecting = state.starting || (state.running && !state.ready)
+  const title = connecting ? 'Подключаю бота' : state.error ? 'Не удалось подключиться' : 'Бот не запущен'
+  const text = connecting
+    ? 'Устанавливаю соединение с Discord. Обычно это занимает пару секунд.'
+    : state.error || 'Токен сохранён. Запустите бота, чтобы открыть управление сервером.'
+
+  return (
+    <section className="panel max-w-2xl p-5 fox-rise">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[color:var(--fox-accent)]/20 bg-[#ff3052]/[0.07] text-[color:var(--fox-accent-soft)]">
+          <Power className="size-4" />
+        </span>
+        <div>
+          <h2 className="text-[13px] font-bold">{title}</h2>
+          <p className="mt-1 max-w-xl text-[10.5px] leading-relaxed text-white/35">{text}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" disabled={connecting} onClick={() => api?.start()} className="fox-btn fox-btn-primary">
+          {connecting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />} Запустить
+        </button>
+        <button type="button" onClick={() => api?.stop()} className="fox-btn fox-btn-ghost">
+          Остановить
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm('Удалить сохранённый токен Discord?')) api?.clearToken()
+          }}
+          className="fox-btn fox-btn-ghost text-rose-200/60"
+        >
+          Удалить токен
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function NoGuild() {
+  const api = bridge()
+  return (
+    <section className="panel max-w-2xl p-5 fox-rise">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[color:var(--fox-accent)]/20 bg-[#ff3052]/[0.07] text-[color:var(--fox-accent-soft)]">
+          <Server className="size-4" />
+        </span>
+        <div>
+          <h2 className="text-[13px] font-bold">Бот не добавлен на сервер</h2>
+          <p className="mt-1 max-w-xl text-[10.5px] leading-relaxed text-white/35">
+            Добавь бота на семейный сервер через ссылку установки в Developer Portal, затем нажми «Обновить».
+          </p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => api?.openExternal('https://discord.com/developers/applications')}
+          className="fox-btn fox-btn-primary"
+        >
+          Открыть Developer Portal
+        </button>
+        <button type="button" onClick={() => api?.refresh()} className="fox-btn fox-btn-ghost">
+          <RefreshCw className="size-3.5" /> Обновить
+        </button>
+        <button type="button" onClick={() => api?.stop()} className="fox-btn fox-btn-ghost">
+          Остановить
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function Overview({ guild, state, onTab }: { guild: GuildData; state: BotState; onTab: (tab: Tab) => void }) {
+  const owner = guild.members.find(member => member.id === guild.ownerId)
+  const channelCount = guild.channels.filter(channel => channel.type !== 'category').length
+  const recent = [...guild.members]
+    .filter(member => Boolean(member.joinedAt) && !member.isBot)
+    .sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt)))
+    .slice(0, 6)
+  const stats = [
+    ['Участники', String(guild.memberCount), Users],
+    ['Роли', String(guild.roles.length), ShieldCheck],
+    ['Каналы', String(channelCount), Hash],
+    ['В кеше', `${guild.cachedMembers}/${guild.memberCount}`, RefreshCw],
+  ] as const
+
+  const info = [
+    ['Создан', fmtDate(guild.createdAt)],
+    ['Владелец', owner ? owner.displayName : `ID ${guild.ownerId}`],
+    ['Участников', String(guild.memberCount)],
+    ['Загружено', `${guild.cachedMembers} из ${guild.memberCount}`],
+  ]
+
+  return (
+    <div className="fox-rise">
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map(([label, value, Icon]) => (
+          <div key={label} className="panel px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[8px] font-semibold tracking-[0.16em] text-white/35 uppercase">{label}</span>
+              <span className="grid size-6 place-items-center rounded-md bg-[#ff3052]/[0.08] text-[color:var(--fox-accent-soft)]">
+                <Icon className="size-3" />
+              </span>
+            </div>
+            <div className="mt-2 font-mono text-[21px] leading-none font-bold text-white/90">{value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <section className="panel p-5">
+          <div className="flex flex-wrap items-start gap-3.5">
+            {guild.icon ? (
+              <img src={guild.icon} alt="" className="size-12 shrink-0 rounded-xl border border-[color:var(--fox-line)] object-cover" />
+            ) : (
+              <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-[color:var(--fox-accent)]/20 bg-[#ff3052]/[0.07] text-[14px] font-black text-[#ffb3c2]">
+                {initials(guild.name)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-[17px] leading-tight font-bold">{guild.name}</h2>
+              <p className="mt-1 line-clamp-2 text-[9.5px] leading-relaxed text-white/35">
+                {guild.description || 'Описание сервера не задано.'}
+              </p>
+            </div>
+            <span className="rounded-md border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1 font-mono text-[8px] text-white/35">
+              ID {guild.id}
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[11px] border border-white/[0.06] bg-white/[0.06] sm:grid-cols-4">
+            {info.map(([label, value]) => (
+              <div key={label} className="bg-[color:var(--fox-panel)] px-3 py-2.5">
+                <div className="text-[7.5px] tracking-[0.14em] text-white/35 uppercase">{label}</div>
+                <div className="mt-1 truncate text-[10.5px] font-semibold text-white/65">{value}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {(
+              [
+                ['members', 'Участники', String(guild.memberCount), Users],
+                ['roles', 'Роли', String(guild.roles.length), ShieldCheck],
+                ['channels', 'Каналы', String(channelCount), Hash],
+              ] as const
+            ).map(([id, label, count, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onTab(id)}
+                className="fox-btn fox-btn-ghost px-2.5 py-1.5 text-[9px]"
+              >
+                <Icon className="size-3 text-[color:var(--fox-accent-soft)]" />
+                {label}
+                <span className="font-mono text-white/35">{count}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-2.5">
+          <section className="panel p-4">
+            <div className="flex items-center gap-2">
+              <Bot className="size-3.5 text-[color:var(--fox-accent)]" />
+              <h3 className="text-[11px] font-bold">Бот</h3>
+            </div>
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              {[
+                ['Имя', state.bot?.name ?? '—'],
+                ['Discord ID', state.bot?.id ?? '—'],
+                ['Статус', state.ready ? 'В сети' : 'Офлайн'],
+                ['Режим', 'Локальный'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between gap-2 text-[9.5px]">
+                  <span className="text-white/35">{label}</span>
+                  <span className="truncate font-mono text-white/55">{value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="panel p-4">
+            <h3 className="text-[11px] font-bold">Локальный режим</h3>
+            <p className="mt-1.5 text-[9.5px] leading-relaxed text-white/30">
+              Бот живёт внутри FoxBot Launcher. Закроешь приложение — он уйдёт в офлайн, данные сервера останутся в Discord.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      {recent.length > 0 && (
+        <section className="panel mt-2.5 overflow-hidden">
+          <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3">
+            <div>
+              <h3 className="text-[12px] font-bold">Недавно вступили</h3>
+              <p className="mt-0.5 text-[9px] text-white/35">Последние участники сервера</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onTab('members')}
+              className="fox-btn fox-btn-ghost ml-auto px-2.5 py-1.5 text-[9px]"
+            >
+              Все участники <ChevronRight className="size-3" />
+            </button>
+          </div>
+          <div className="grid gap-1.5 p-3 sm:grid-cols-2 xl:grid-cols-3">
+            {recent.map(member => (
+              <div
+                key={member.id}
+                className="flex items-center gap-2.5 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2"
+              >
+                {member.avatar ? (
+                  <img src={member.avatar} alt="" className="size-7 shrink-0 rounded-lg object-cover" />
+                ) : (
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#ff3052]/[0.09] text-[9px] font-bold text-[#ffb3c2]">
+                    {initials(member.displayName)}
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <span className="block truncate text-[10px] font-semibold text-white/65">{member.displayName}</span>
+                  <span className="block truncate text-[8px] text-white/30">@{member.username}</span>
+                </span>
+                <span className="ml-auto shrink-0 text-[8px] text-white/30">{fmtDate(member.joinedAt)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function MembersTab({
+  guild,
+  roleMap,
+  onRoles,
+}: {
+  guild: GuildData
+  roleMap: Map<string, GuildRole>
+  onRoles: (id: string) => void
+}) {
+  const api = bridge()
+  const [query, setQuery] = useState('')
+  const members = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return guild.members
+    return guild.members.filter(
+      member =>
+        member.displayName.toLowerCase().includes(q) ||
+        member.username.toLowerCase().includes(q) ||
+        member.id.includes(q)
+    )
+  }, [guild.members, query])
+
+  return (
+    <section className="panel overflow-hidden fox-rise">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-4 py-3">
+        <div>
+          <h2 className="text-[12px] font-bold">Участники</h2>
+          <p className="mt-0.5 text-[9px] text-white/35">
+            {guild.memberCount} на сервере · {guild.cachedMembers} загружено
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="relative w-64">
+            <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-white/35" />
+            <input
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder="Имя, ник или ID"
+              className="fox-input py-2 pl-8"
+            />
+          </div>
+          <button type="button" onClick={() => api?.refresh()} title="Обновить состав" className="fox-icon-btn">
+            <RefreshCw className="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {guild.cachedMembers < guild.memberCount && (
+        <div className="border-b border-amber-400/10 bg-amber-400/[0.03] px-4 py-1.5 text-[8.5px] text-amber-200/45">
+          Загружено {guild.cachedMembers} из {guild.memberCount}. Нажми «Обновить», если кого-то не видно.
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="data-table w-full table-fixed text-left">
+          <colgroup>
+            <col className="w-[40%]" />
+            <col className="w-[38%]" />
+            <col className="w-[13%]" />
+            <col className="w-[9%]" />
+          </colgroup>
+          <thead className="bg-white/[0.018]">
+            <tr>
+              <th className="px-4 py-2.5">Участник</th>
+              <th className="px-3 py-2.5">Роли</th>
+              <th className="px-3 py-2.5">Вступил</th>
+              <th className="px-4 py-2.5" />
+            </tr>
+          </thead>
+          <tbody>
+            {members.map(member => {
+              const roles = member.roles.map(id => roleMap.get(id)).filter(Boolean) as GuildRole[]
+              return (
+                <tr key={member.id}>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      {member.avatar ? (
+                        <img src={member.avatar} alt="" className="size-7 shrink-0 rounded-lg object-cover" />
+                      ) : (
+                        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#ff3052]/[0.09] text-[9px] font-bold text-[#ffb3c2]">
+                          {initials(member.displayName)}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[10.5px] font-semibold text-white/70">{member.displayName}</span>
+                          {member.isBot && (
+                            <span className="rounded border border-[color:var(--fox-accent)]/25 px-1 text-[6.5px] font-bold text-[#ff9db0]/60">
+                              BOT
+                            </span>
+                          )}
+                        </span>
+                        <span className="block truncate text-[8.5px] text-white/30">
+                          @{member.username} · {member.id}
+                        </span>
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex max-w-72 flex-wrap gap-1">
+                      {roles.slice(0, 3).map(role => (
+                        <span
+                          key={role.id}
+                          title={role.name}
+                          style={roleStyle(role.color)}
+                          className="inline-block max-w-[150px] truncate rounded border px-1.5 py-0.5 text-[8px] font-semibold"
+                        >
+                          {role.name}
+                        </span>
+                      ))}
+                      {roles.length > 3 && (
+                        <span className="rounded border border-white/[0.08] px-1.5 py-0.5 text-[8px] text-white/35">
+                          +{roles.length - 3}
+                        </span>
+                      )}
+                      {!roles.length && <span className="text-[9px] text-white/25">—</span>}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 text-[9px] text-white/30">{fmtDate(member.joinedAt)}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => onRoles(member.id)}
+                      className="rounded-md border border-[color:var(--fox-line)] px-2 py-1 text-[9px] font-semibold text-white/40 transition hover:border-[#ff3052]/40 hover:text-white"
+                    >
+                      Роли
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {!members.length && <div className="px-4 py-9 text-center text-[10px] text-white/35">Никого не найдено</div>}
+      </div>
+    </section>
+  )
+}
+
+function RolesTab({ guild }: { guild: GuildData }) {
+  const [query, setQuery] = useState('')
+  const roles = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return guild.roles
+    return guild.roles.filter(role => role.name.toLowerCase().includes(q))
+  }, [guild.roles, query])
+
+  return (
+    <section className="panel overflow-hidden fox-rise">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-4 py-3">
+        <div>
+          <h2 className="text-[12px] font-bold">Роли</h2>
+          <p className="mt-0.5 text-[9px] text-white/35">{guild.roles.length} на сервере</p>
+        </div>
+        <div className="relative ml-auto w-64">
+          <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-white/35" />
+          <input
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder="Поиск роли"
+            className="fox-input py-2 pl-8"
+          />
+        </div>
+      </div>
+
+      <div className="grid items-start gap-1.5 p-3 sm:grid-cols-2">
+        {roles.map(role => (
+          <div
+            key={role.id}
+            className="flex items-center gap-2.5 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5"
+          >
+            <span className="size-2 shrink-0 rounded-full" style={{ background: roleStyle(role.color).borderColor }} />
+            <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-white/65">{role.name}</span>
+            {role.managed && <span className="text-[7px] tracking-wide text-[#ff9db0]/40 uppercase">managed</span>}
+            <span className="font-mono text-[8px] text-white/25">#{role.position}</span>
+          </div>
+        ))}
+      </div>
+      {!roles.length && <div className="px-4 pb-8 text-center text-[10px] text-white/35">Роли не найдены</div>}
+      <p className="border-t border-white/5 px-4 py-2 text-[8.5px] text-white/30">
+        Роли выше роли бота изменить нельзя. Роли интеграций отмечены managed.
+      </p>
+    </section>
+  )
+}
+
+function ChannelsTab({ guild }: { guild: GuildData }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, GuildChannel[]>()
+    for (const channel of guild.channels) {
+      if (channel.type === 'category') continue
+      const key = channel.category || 'Без категории'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key)?.push(channel)
+    }
+    return [...map.entries()]
+  }, [guild.channels])
+
+  const total = guild.channels.filter(channel => channel.type !== 'category').length
+
+  return (
+    <section className="panel overflow-hidden fox-rise">
+      <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3">
+        <div>
+          <h2 className="text-[12px] font-bold">Каналы</h2>
+          <p className="mt-0.5 text-[9px] text-white/35">{total} текстовых и голосовых</p>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-2 p-3 md:grid-cols-2">
+        {groups.map(([category, channels]) => (
+          <div key={category} className="rounded-[11px] border border-white/[0.06] bg-white/[0.015]">
+            <div className="flex items-center gap-1.5 border-b border-white/5 px-3 py-2">
+              <ChevronRight className="size-3 text-[color:var(--fox-accent)]/60" />
+              <span className="truncate text-[9px] font-semibold tracking-[0.08em] text-white/35 uppercase">
+                {category}
+              </span>
+              <span className="ml-auto font-mono text-[8px] text-white/25">{channels.length}</span>
+            </div>
+            <div className="p-1">
+              {channels.map(channel => (
+                <div
+                  key={channel.id}
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] text-white/45 transition hover:bg-white/[0.025]"
+                >
+                  {channel.type === 'voice' ? (
+                    <Volume2 className="size-3.5 shrink-0 text-[#ff9db0]/45" />
+                  ) : (
+                    <Hash className="size-3.5 shrink-0 text-white/30" />
+                  )}
+                  <span className="truncate">{channel.name}</span>
+                  <span className="ml-auto text-[7px] tracking-[0.1em] text-white/25 uppercase">
+                    {channel.type === 'voice' ? 'голос' : 'текст'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {!groups.length && <div className="px-4 pb-8 text-center text-[10px] text-white/35">Каналы не найдены</div>}
+    </section>
+  )
+}
+
+function MemberRoles({
+  guild,
+  member,
+  onClose,
+}: {
+  guild: GuildData
+  member: GuildMember
+  onClose: () => void
+}) {
+  const api = bridge()
+  const [local, setLocal] = useState<Set<string>>(() => new Set(member.roles))
+  const [busy, setBusy] = useState('')
+
+  useEffect(() => {
+    setLocal(new Set(member.roles))
+  }, [member.roles])
+
+  const toggle = (role: GuildRole) => {
+    if (role.managed || busy) return
+    const has = local.has(role.id)
+    setBusy(role.id)
+    setLocal(current => {
+      const next = new Set(current)
+      if (has) next.delete(role.id)
+      else next.add(role.id)
+      return next
+    })
+    api
+      ?.toggleRole({ guildId: guild.id, memberId: member.id, roleId: role.id, add: !has })
+      .finally(() => window.setTimeout(() => setBusy(''), 600))
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="fox-fade w-full max-w-[520px] overflow-hidden rounded-[18px] border border-[color:var(--fox-line)] bg-[color:var(--fox-panel)] shadow-2xl"
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
+          {member.avatar ? (
+            <img src={member.avatar} alt="" className="size-9 rounded-[10px] object-cover" />
+          ) : (
+            <span className="grid size-9 place-items-center rounded-[10px] bg-[#ff3052]/[0.09] text-[11px] font-bold text-[#ffb3c2]">
+              {initials(member.displayName)}
+            </span>
+          )}
+          <div className="min-w-0">
+            <h2 className="truncate text-[12.5px] font-bold">{member.displayName}</h2>
+            <p className="truncate text-[8.5px] text-white/35">
+              @{member.username} · {member.id}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="fox-icon-btn ml-auto size-7">
+            <X className="size-3.5" />
+          </button>
+        </div>
+
+        <div className="max-h-[56vh] overflow-y-auto p-3">
+          <div className="mb-2 px-1 text-[7.5px] font-semibold tracking-[0.16em] text-white/30 uppercase">
+            Роли на сервере
+          </div>
+          <div className="flex flex-col gap-1">
+            {guild.roles.map(role => {
+              const has = local.has(role.id)
+              return (
+                <button
+                  key={role.id}
+                  type="button"
+                  disabled={role.managed || Boolean(busy)}
+                  onClick={() => toggle(role)}
+                  className={`flex items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left transition disabled:opacity-40 ${
+                    has
+                      ? 'border-[#ff3052]/40 bg-[#ff3052]/[0.07]'
+                      : 'border-white/[0.06] bg-white/[0.012] hover:border-white/15'
+                  }`}
+                >
+                  <span className="size-2 rounded-full" style={{ background: roleStyle(role.color).borderColor }} />
+                  <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-white/65">{role.name}</span>
+                  {busy === role.id ? (
+                    <Loader2 className="size-3.5 fox-spin text-[color:var(--fox-accent)]" />
+                  ) : has ? (
+                    <Check className="size-3.5 text-[color:var(--fox-accent)]" />
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="flex justify-end border-t border-white/[0.08] px-4 py-3">
+          <button type="button" onClick={onClose} className="fox-btn fox-btn-ghost">
+            Готово
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  const api = bridge()
+  const [state, setState] = useState<BotState>(EMPTY_STATE)
+  const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState<Tab>('overview')
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    if (!api) {
+      setLoading(false)
+      setNotice('Мост Electron не подключён. Запустите приложение через FoxBot Launcher.')
+      return
+    }
+    let alive = true
+    api.status().then(next => {
+      if (!alive) return
+      setState(next)
+      setLoading(false)
+    })
+    const offState = api.onState(next => {
+      if (!alive) return
+      setState(next)
+      setLoading(false)
+    })
+    const offError = api.onError(message => {
+      if (!alive) return
+      setNotice(message)
+      window.setTimeout(() => setNotice(''), 5000)
+    })
+    return () => {
+      alive = false
+      offState()
+      offError()
+    }
+  }, [api])
+
+  useEffect(() => {
+    setSelectedMemberId(null)
+    setTab('overview')
+  }, [state.guildId])
+
+  const guild = state.guild
+  const roleMap = useMemo(() => new Map((guild?.roles ?? []).map(role => [role.id, role])), [guild?.roles])
+  const selectedMember = guild?.members.find(member => member.id === selectedMemberId) ?? null
+  const showSetup = !state.configured
+  const activeMeta = NAV.find(item => item.id === tab) ?? NAV[0]
+  const title = showSetup ? 'Настройка' : !state.ready ? 'Подключение' : activeMeta.label
+  const hint = showSetup
+    ? 'Токен бота и первый запуск'
+    : !state.ready
+      ? 'Проверьте токен и интенты в Developer Portal'
+      : activeMeta.hint
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden">
+      <TitleBar state={state} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar state={state} tab={tab} onTab={setTab} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PageHeader state={state} title={title} hint={hint} />
+          <main className="relative min-h-0 flex-1 overflow-y-auto">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(760px_260px_at_28%_-30%,rgba(255,48,82,0.10),transparent_72%)]" />
+            <div className="relative mx-auto w-full max-w-[1160px] px-6 py-5">
+              {notice && (
+                <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2.5 text-[9.5px] text-amber-200/70">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {notice}
+                </div>
+              )}
+
+              {loading ? (
+                <section className="panel flex items-center justify-center gap-2 p-12 text-[10px] text-white/30">
+                  <Loader2 className="size-4 fox-spin text-[color:var(--fox-accent)]" /> Проверяю бота…
+                </section>
+              ) : showSetup ? (
+                <Setup state={state} />
+              ) : !state.running || !state.ready ? (
+                <OfflineCard state={state} />
+              ) : !guild ? (
+                <NoGuild />
+              ) : (
+                <>
+                  {tab === 'overview' && <Overview guild={guild} state={state} onTab={setTab} />}
+                  {tab === 'members' && <MembersTab guild={guild} roleMap={roleMap} onRoles={setSelectedMemberId} />}
+                  {tab === 'roles' && <RolesTab guild={guild} />}
+                  {tab === 'channels' && <ChannelsTab guild={guild} />}
+                  {tab === 'applications' && <Applications state={state} guild={guild} />}
+                  {tab === 'reports' && <Reports state={state} />}
+                </>
+              )}
+            </div>
+          </main>
+        </div>
+      </div>
+
+      {selectedMember && guild && (
+        <MemberRoles guild={guild} member={selectedMember} onClose={() => setSelectedMemberId(null)} />
+      )}
+    </div>
+  )
+}

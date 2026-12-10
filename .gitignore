@@ -1,1 +1,12 @@
-# FoxBot
+node_modules/
+dist/
+release/
+FoxBot-App/
+data/
+_tools/
+.env
+.env.local
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

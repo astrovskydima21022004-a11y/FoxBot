@@ -1,0 +1,182 @@
+export type BotInfo = {
+  id: string
+  name: string
+  discriminator?: string
+  avatar?: string | null
+}
+
+export type GuildSummary = {
+  id: string
+  name: string
+  icon?: string | null
+  members: number
+}
+
+export type GuildRole = {
+  id: string
+  name: string
+  color: string
+  position: number
+  managed: boolean
+}
+
+export type GuildChannel = {
+  id: string
+  name: string
+  type: 'text' | 'voice' | 'category'
+  categoryId?: string | null
+  category?: string | null
+}
+
+export type GuildMember = {
+  id: string
+  username: string
+  displayName: string
+  avatar?: string | null
+  isBot: boolean
+  joinedAt?: string | null
+  status?: string
+  roles: string[]
+}
+
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected'
+
+export type ApplicationAnswer = {
+  label: string
+  value: string
+}
+
+export type ApplicationQuestion = {
+  id: string
+  label: string
+  style: 'short' | 'paragraph'
+  max: number
+}
+
+export type Application = {
+  id: string
+  guildId: string
+  userId: string
+  username: string
+  displayName: string
+  avatar?: string | null
+  answers: ApplicationAnswer[]
+  status: ApplicationStatus
+  createdAt: string
+  reviewedAt?: string | null
+  reviewedBy?: string | null
+  reviewChannelId?: string | null
+  reviewMessageId?: string | null
+}
+
+export type ApplicationConfig = {
+  applyChannelId: string
+  reviewChannelId: string
+  approveRoleIds: string[]
+  questions: ApplicationQuestion[]
+}
+
+export type ActionResult = {
+  ok: boolean
+  error?: string
+  message?: string
+}
+
+export type EventReport = {
+  id: string
+  guildId: string
+  eventKey: string
+  eventName: string
+  time: string
+  participationUrl: string
+  successUrl: string
+  userId: string
+  username: string
+  displayName: string
+  avatar?: string | null
+  createdAt: string
+  channelId?: string | null
+  messageId?: string | null
+}
+
+export type GuildData = {
+  id: string
+  name: string
+  icon?: string | null
+  description?: string | null
+  memberCount: number
+  cachedMembers: number
+  ownerId: string
+  botRolePosition: number
+  createdAt?: string | null
+  roles: GuildRole[]
+  channels: GuildChannel[]
+  members: GuildMember[]
+}
+
+export type BotState = {
+  configured: boolean
+  running: boolean
+  ready: boolean
+  starting: boolean
+  error?: string
+  bot?: BotInfo | null
+  guilds: GuildSummary[]
+  guildId?: string | null
+  guild?: GuildData | null
+  applications?: Application[]
+  applicationConfig?: ApplicationConfig | null
+  reports?: EventReport[]
+}
+
+export type RoleToggle = {
+  guildId: string
+  memberId: string
+  roleId: string
+  add: boolean
+}
+
+export type FoxBridge = {
+  status: () => Promise<BotState>
+  hasToken: () => Promise<boolean>
+  saveToken: (token: string) => Promise<boolean>
+  clearToken: () => Promise<boolean>
+  start: () => Promise<boolean>
+  stop: () => Promise<boolean>
+  restart: () => Promise<boolean>
+  refresh: () => Promise<boolean>
+  selectGuild: (guildId: string) => Promise<boolean>
+  toggleRole: (payload: RoleToggle) => Promise<boolean>
+  openExternal: (url: string) => Promise<boolean>
+  approveApplication: (id: string) => Promise<ActionResult>
+  rejectApplication: (id: string) => Promise<ActionResult>
+  saveApplicationConfig: (config: ApplicationConfig) => Promise<ActionResult>
+  publishApplicationPanel: () => Promise<ActionResult>
+  publishReportPanel: () => Promise<ActionResult>
+  sendReportDigest: () => Promise<ActionResult & { dateKey?: string; count?: number }>
+  winMinimize: () => Promise<boolean>
+  winToggleMaximize: () => Promise<boolean>
+  winClose: () => Promise<boolean>
+  onState: (callback: (state: BotState) => void) => () => void
+  onError: (callback: (message: string) => void) => () => void
+}
+
+declare global {
+  interface Window {
+    foxbot?: FoxBridge
+  }
+}
+
+export const EMPTY_STATE: BotState = {
+  configured: false,
+  running: false,
+  ready: false,
+  starting: false,
+  guilds: [],
+  guildId: null,
+  guild: null
+}
+
+export function bridge(): FoxBridge | null {
+  return window.foxbot ?? null
+}

@@ -1,0 +1,34 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('foxbot', {
+  status: () => ipcRenderer.invoke('bot:status'),
+  hasToken: () => ipcRenderer.invoke('bot:token:has'),
+  saveToken: token => ipcRenderer.invoke('bot:token:save', token),
+  clearToken: () => ipcRenderer.invoke('bot:token:clear'),
+  start: () => ipcRenderer.invoke('bot:start'),
+  stop: () => ipcRenderer.invoke('bot:stop'),
+  restart: () => ipcRenderer.invoke('app:restart-bot'),
+  refresh: () => ipcRenderer.invoke('bot:refresh'),
+  selectGuild: guildId => ipcRenderer.invoke('bot:guild:select', guildId),
+  toggleRole: payload => ipcRenderer.invoke('bot:role:toggle', payload),
+  openExternal: url => ipcRenderer.invoke('app:open-external', url),
+  approveApplication: id => ipcRenderer.invoke('apps:approve', id),
+  rejectApplication: id => ipcRenderer.invoke('apps:reject', id),
+  saveApplicationConfig: config => ipcRenderer.invoke('apps:save-config', config),
+  publishApplicationPanel: () => ipcRenderer.invoke('apps:publish-panel'),
+  publishReportPanel: () => ipcRenderer.invoke('reports:publish-panel'),
+  sendReportDigest: () => ipcRenderer.invoke('reports:send-digest'),
+  winMinimize: () => ipcRenderer.invoke('win:minimize'),
+  winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
+  winClose: () => ipcRenderer.invoke('win:close'),
+  onState: callback => {
+    const handler = (_event, state) => callback(state)
+    ipcRenderer.on('bot:state', handler)
+    return () => ipcRenderer.removeListener('bot:state', handler)
+  },
+  onError: callback => {
+    const handler = (_event, message) => callback(message)
+    ipcRenderer.on('bot:error', handler)
+    return () => ipcRenderer.removeListener('bot:error', handler)
+  }
+})
