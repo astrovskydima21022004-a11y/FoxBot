@@ -116,6 +116,7 @@ export type GuildData = {
 
 export type BotState = {
   configured: boolean
+  remote?: boolean
   running: boolean
   ready: boolean
   starting: boolean
@@ -141,6 +142,9 @@ export type FoxBridge = {
   hasToken: () => Promise<boolean>
   saveToken: (token: string) => Promise<boolean>
   clearToken: () => Promise<boolean>
+  getRemoteConfig: () => Promise<{ url: string; hasKey: boolean } | null>
+  saveRemoteConfig: (config: { url: string; key: string }) => Promise<{ ok: boolean; error?: string }>
+  clearRemoteConfig: () => Promise<boolean>
   start: () => Promise<boolean>
   stop: () => Promise<boolean>
   restart: () => Promise<boolean>
@@ -169,6 +173,7 @@ declare global {
 
 export const EMPTY_STATE: BotState = {
   configured: false,
+  remote: false,
   running: false,
   ready: false,
   starting: false,

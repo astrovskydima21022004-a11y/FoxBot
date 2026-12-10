@@ -25,6 +25,7 @@ const APP_ICON = app.isPackaged
 
 let mainWindow = null
 let lastState = null
+let remoteTimer = null
 
 function tokenFile() {
   return path.join(app.getPath('userData'), 'bot-token.bin')
@@ -61,6 +62,49 @@ function clearToken() {
   } catch {}
 }
 
+function remoteConfigFile() {
+  return path.join(app.getPath('userData'), 'remote-config.bin')
+}
+
+function readRemoteConfig() {
+  try {
+    if (!fs.existsSync(remoteConfigFile())) return null
+    const data = fs.readFileSync(remoteConfigFile())
+    const text = safeStorage.isEncryptionAvailable()
+      ? safeStorage.decryptString(data)
+      : Buffer.from(data).toString('utf8')
+    const parsed = JSON.parse(text)
+    const url = String(parsed.url || '').trim().replace(/\/+$/, '')
+    const key = String(parsed.key || '').trim()
+    if (!url || !key) return null
+    return { url, key }
+  } catch {
+    return null
+  }
+}
+
+function writeRemoteConfig(config) {
+  try {
+    const text = JSON.stringify({
+      url: String(config.url || '').trim().replace(/\/+$/, ''),
+      key: String(config.key || '').trim()
+    })
+    const data = safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(text)
+      : Buffer.from(text, 'utf8')
+    fs.writeFileSync(remoteConfigFile(), data)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function clearRemoteConfig() {
+  try {
+    if (fs.existsSync(remoteConfigFile())) fs.unlinkSync(remoteConfigFile())
+  } catch {}
+}
+
 function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload)
@@ -83,8 +127,10 @@ async function launchBot() {
 }
 
 function emptyState(error = '') {
+  const remote = Boolean(readRemoteConfig())
   return {
-    configured: Boolean(readToken()),
+    configured: Boolean(readToken()) || remote,
+    remote,
     running: false,
     ready: false,
     starting: false,
@@ -98,7 +144,7 @@ function emptyState(error = '') {
 
 function failureState(error) {
   const message = friendly(String(error?.message || error || 'Ошибка подключения'))
-  return { ...emptyState(message), configured: Boolean(readToken()) }
+  return { ...emptyState(message), configured: Boolean(readToken()) || Boolean(readRemoteConfig()) }
 }
 
 function friendly(message) {
@@ -112,6 +158,59 @@ function friendly(message) {
     return 'У бота нет нужных прав или его роль ниже управляемой роли.'
   }
   return message.length > 280 ? `${message.slice(0, 280)}…` : message
+}
+
+async function remoteRequest(pathname, { method = 'POST', body } = {}) {
+  const config = readRemoteConfig()
+  if (!config) throw new Error('Сервер не настроен')
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  try {
+    const response = await fetch(`${config.url}${pathname}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': config.key
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal
+    })
+    const text = await response.text()
+    let data = null
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      data = null
+    }
+    if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`)
+    return data ?? { ok: true }
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error('Сервер не отвечает')
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function startRemotePolling() {
+  stopRemotePolling()
+  if (!readRemoteConfig()) return
+  const tick = async () => {
+    try {
+      const state = await remoteRequest('/api/state', { method: 'GET' })
+      emitState({ ...state, remote: true, configured: true })
+    } catch (error) {
+      emitState({ ...emptyState(String(error?.message || error)), remote: true, configured: true })
+    }
+  }
+  tick()
+  remoteTimer = setInterval(tick, 3000)
+  if (remoteTimer.unref) remoteTimer.unref()
+}
+
+function stopRemotePolling() {
+  if (remoteTimer) clearInterval(remoteTimer)
+  remoteTimer = null
 }
 
 function createWindow() {
@@ -157,7 +256,8 @@ app.whenReady().then(() => {
   app.setAppUserModelId('ru.foxbot.launcher')
   createWindow()
   setTimeout(() => {
-    if (readToken()) launchBot()
+    if (readRemoteConfig()) startRemotePolling()
+    else if (readToken()) launchBot()
   }, 800)
 
   app.on('activate', () => {
@@ -173,6 +273,36 @@ app.on('window-all-closed', async () => {
 })
 
 ipcMain.handle('bot:status', async () => lastState || emptyState())
+
+ipcMain.handle('remote:config:get', () => {
+  const config = readRemoteConfig()
+  return config ? { url: config.url, hasKey: true } : null
+})
+
+ipcMain.handle('remote:config:save', async (_event, payload) => {
+  const url = String(payload?.url || '').trim().replace(/\/+$/, '')
+  const key = String(payload?.key || '').trim()
+  if (!/^https?:\/\//i.test(url) || key.length < 8) {
+    return { ok: false, error: 'Укажите адрес сервера (http/https) и ключ API.' }
+  }
+  try {
+    await stopBot()
+  } catch {}
+  stopRemotePolling()
+  if (!writeRemoteConfig({ url, key })) {
+    return { ok: false, error: 'Не удалось сохранить настройки.' }
+  }
+  emitState({ ...emptyState(), remote: true, configured: true, starting: true })
+  startRemotePolling()
+  return { ok: true }
+})
+
+ipcMain.handle('remote:config:clear', async () => {
+  stopRemotePolling()
+  clearRemoteConfig()
+  emitState(emptyState())
+  return true
+})
 
 ipcMain.handle('bot:token:has', () => Boolean(readToken()))
 
@@ -204,11 +334,20 @@ ipcMain.handle('bot:token:clear', async () => {
 })
 
 ipcMain.handle('bot:start', async () => {
+  if (readRemoteConfig()) {
+    try {
+      await remoteRequest('/api/bot/restart')
+    } catch (error) {
+      send('bot:error', String(error?.message || error))
+    }
+    return true
+  }
   if (!isRunning()) await launchBot()
   return true
 })
 
 ipcMain.handle('bot:stop', async () => {
+  if (readRemoteConfig()) return true
   try {
     await stopBot()
   } catch {}
@@ -217,6 +356,14 @@ ipcMain.handle('bot:stop', async () => {
 })
 
 ipcMain.handle('bot:refresh', async () => {
+  if (readRemoteConfig()) {
+    try {
+      await remoteRequest('/api/bot/refresh')
+    } catch (error) {
+      send('bot:error', String(error?.message || error))
+    }
+    return true
+  }
   try {
     await refreshMembers()
   } catch (error) {
@@ -226,6 +373,14 @@ ipcMain.handle('bot:refresh', async () => {
 })
 
 ipcMain.handle('bot:guild:select', async (_event, guildId) => {
+  if (readRemoteConfig()) {
+    try {
+      await remoteRequest('/api/guilds/select', { body: { guildId: String(guildId || '') } })
+    } catch (error) {
+      send('bot:error', String(error?.message || error))
+    }
+    return true
+  }
   try {
     selectGuild(String(guildId || ''))
     await refreshMembers()
@@ -236,6 +391,14 @@ ipcMain.handle('bot:guild:select', async (_event, guildId) => {
 })
 
 ipcMain.handle('bot:role:toggle', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      await remoteRequest('/api/roles/toggle', { body: payload })
+    } catch (error) {
+      send('bot:error', String(error?.message || error))
+    }
+    return true
+  }
   try {
     await toggleRole(payload)
   } catch (error) {
@@ -261,17 +424,71 @@ ipcMain.handle('win:close', () => {
   return true
 })
 
-ipcMain.handle('apps:approve', async (_event, id) => reviewApplication(String(id), true, 'Панель FoxBot'))
+ipcMain.handle('apps:approve', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/applications/${encodeURIComponent(String(id))}/approve`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return reviewApplication(String(id), true, 'Панель FoxBot')
+})
 
-ipcMain.handle('apps:reject', async (_event, id) => reviewApplication(String(id), false, 'Панель FoxBot'))
+ipcMain.handle('apps:reject', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/applications/${encodeURIComponent(String(id))}/reject`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return reviewApplication(String(id), false, 'Панель FoxBot')
+})
 
-ipcMain.handle('apps:save-config', async (_event, config) => saveApplicationConfig(config))
+ipcMain.handle('apps:save-config', async (_event, config) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/applications/config', { body: config })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return saveApplicationConfig(config)
+})
 
-ipcMain.handle('apps:publish-panel', async () => publishApplicationPanel())
+ipcMain.handle('apps:publish-panel', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/panels/applications/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishApplicationPanel()
+})
 
-ipcMain.handle('reports:publish-panel', async () => publishReportPanel())
+ipcMain.handle('reports:publish-panel', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/panels/reports/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishReportPanel()
+})
 
-ipcMain.handle('reports:send-digest', async () => sendReportDigest())
+ipcMain.handle('reports:send-digest', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/reports/digest')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return sendReportDigest()
+})
 
 ipcMain.handle('app:open-external', async (_event, url) => {
   if (/^https?:\/\//i.test(String(url || ''))) await shell.openExternal(String(url))
@@ -279,6 +496,14 @@ ipcMain.handle('app:open-external', async (_event, url) => {
 })
 
 ipcMain.handle('app:restart-bot', async () => {
+  if (readRemoteConfig()) {
+    try {
+      await remoteRequest('/api/bot/restart')
+    } catch (error) {
+      send('bot:error', String(error?.message || error))
+    }
+    return true
+  }
   try {
     await restartBot()
   } catch (error) {

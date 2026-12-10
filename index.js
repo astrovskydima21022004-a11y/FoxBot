@@ -38,6 +38,10 @@ function runHeadless() {
 
   const { setDataDir } = require('./bot/data-dir.cjs')
   const bot = require('./bot/bot.cjs')
+  const { startApiServer } = require('./bot/api.cjs')
+
+  const apiPort = Number(process.env.PORT || process.env.API_PORT || 3000)
+  const apiServer = startApiServer({ bot, apiKey: process.env.PANEL_API_KEY, port: apiPort })
 
   const token = String(
     process.env.DISCORD_TOKEN ||
@@ -51,7 +55,7 @@ function runHeadless() {
       '[FoxBot] Не задан токен. Укажите DISCORD_BOT_TOKEN (Bothost) или DISCORD_TOKEN ' +
         'в переменных окружения хостинга либо в файле .env рядом с index.js.'
     )
-    process.exit(1)
+    return
   }
 
   const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data')
@@ -92,6 +96,9 @@ function runHeadless() {
     } catch (error) {
       console.error('[FoxBot] Ошибка при остановке:', error)
     }
+    try {
+      apiServer.close()
+    } catch {}
     process.exit(0)
   }
 
@@ -115,6 +122,5 @@ function runHeadless() {
     .catch(error => {
       const message = String(error?.message || error || 'Не удалось запустить бота')
       console.error('[FoxBot] Запуск не удался:', message)
-      process.exit(1)
     })
 }

@@ -1535,5 +1535,6 @@ module.exports = {
   publishReportPanel,
   sendReportDigest,
   isRunning,
-  waitReady
+  waitReady,
+  getState: buildState
 }

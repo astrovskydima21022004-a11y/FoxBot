@@ -7,7 +7,6 @@ import {
   ClipboardList,
   FileText,
   Hash,
-  KeyRound,
   LayoutDashboard,
   Loader2,
   Minus,
@@ -314,7 +313,8 @@ function PageHeader({
 
 function Setup({ state }: { state: BotState }) {
   const api = bridge()
-  const [token, setToken] = useState('')
+  const [url, setUrl] = useState('')
+  const [key, setKey] = useState('')
   const [localError, setLocalError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -324,22 +324,31 @@ function Setup({ state }: { state: BotState }) {
   }, [state.error, state.configured, state.starting])
 
   const save = async () => {
-    const value = token.trim()
-    if (value.length < 20) {
-      setLocalError('Вставьте полный токен бота.')
+    const serverUrl = url.trim().replace(/\/+$/, '')
+    const apiKey = key.trim()
+    if (!/^https?:\/\//i.test(serverUrl)) {
+      setLocalError('Укажите адрес сервера, например https://bot-1234.bothost.tech')
+      return
+    }
+    if (apiKey.length < 8) {
+      setLocalError('Вставьте ключ API из переменной PANEL_API_KEY.')
       return
     }
     setLocalError('')
     setSaving(true)
-    await api?.saveToken(value)
-    setToken('')
+    const result = await api?.saveRemoteConfig({ url: serverUrl, key: apiKey })
+    if (!result?.ok) {
+      setSaving(false)
+      setLocalError(result?.error || 'Не удалось подключиться к серверу.')
+      return
+    }
+    setKey('')
   }
 
-  const steps: [string, string, string][] = [
-    ['01', 'Создай приложение', 'Developer Portal → New Application.'],
-    ['02', 'Настрой бота', 'Вкладка «Бот» → Reset Token. Включи Server Members Intent.'],
-    ['03', 'Добавь на сервер', '«Установка» → области bot и applications.commands.'],
-    ['04', 'Подними роль', 'Роль бота должна быть выше управляемых ролей.'],
+  const steps: [string, string][] = [
+    ['01', 'Bothost → бот → «Домен»: подключите домен, внутренний порт 3000.'],
+    ['02', 'Bothost → «Переменные»: добавьте PANEL_API_KEY — длинный случайный ключ.'],
+    ['03', 'Вставьте адрес домена и этот ключ сюда.'],
   ]
 
   return (
@@ -347,8 +356,8 @@ function Setup({ state }: { state: BotState }) {
       <div className="mb-5 flex items-center gap-3">
         <Logo size={46} />
         <div>
-          <h2 className="text-[19px] font-bold tracking-tight">Подключение FoxBot</h2>
-          <p className="text-[10.5px] text-white/30">Один токен — и панель управления сервером готова.</p>
+          <h2 className="text-[19px] font-bold tracking-tight">Подключение к серверу</h2>
+          <p className="text-[10.5px] text-white/30">Приложение больше не запускает бота — оно подключается к нему на хостинге.</p>
         </div>
       </div>
 
@@ -356,45 +365,44 @@ function Setup({ state }: { state: BotState }) {
         <section className="panel p-5">
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-3.5 text-[color:var(--fox-accent)]" />
-            <h3 className="text-[12px] font-bold">Что сделать в Developer Portal</h3>
+            <h3 className="text-[12px] font-bold">Что нужно на Bothost</h3>
           </div>
           <div className="mt-3 flex flex-col gap-1.5">
-            {steps.map(([num, title, text]) => (
+            {steps.map(([num, text]) => (
               <div key={num} className="flex gap-3 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
                 <span className="font-mono text-[9px] text-[color:var(--fox-accent)]/80">{num}</span>
-                <div>
-                  <div className="text-[10.5px] font-semibold text-white/70">{title}</div>
-                  <div className="mt-0.5 text-[9.5px] leading-relaxed text-white/30">{text}</div>
-                </div>
+                <div className="text-[9.5px] leading-relaxed text-white/35">{text}</div>
               </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="fox-btn fox-btn-ghost mt-3"
-            onClick={() => api?.openExternal('https://discord.com/developers/applications')}
-          >
-            Открыть Developer Portal
-          </button>
         </section>
 
         <section className="panel p-5">
           <div className="flex items-center gap-2">
-            <KeyRound className="size-3.5 text-[color:var(--fox-accent)]" />
-            <h3 className="text-[12px] font-bold">Токен бота</h3>
+            <Server className="size-3.5 text-[color:var(--fox-accent)]" />
+            <h3 className="text-[12px] font-bold">Сервер</h3>
           </div>
           <p className="mt-1.5 text-[9.5px] leading-relaxed text-white/30">
-            Шифруется средствами Windows и хранится только на этом компьютере.
+            Адрес API и ключ доступа. Хранятся зашифрованно на этом компьютере.
           </p>
           <input
-            type="password"
-            value={token}
-            onChange={event => setToken(event.target.value)}
-            onKeyDown={event => event.key === 'Enter' && save()}
-            placeholder="Вставьте токен бота"
+            type="url"
+            value={url}
+            onChange={event => setUrl(event.target.value)}
+            placeholder="https://bot-1234.bothost.tech"
             autoComplete="off"
             spellCheck={false}
             className="fox-input mt-3 font-mono"
+          />
+          <input
+            type="password"
+            value={key}
+            onChange={event => setKey(event.target.value)}
+            onKeyDown={event => event.key === 'Enter' && save()}
+            placeholder="Ключ API (PANEL_API_KEY)"
+            autoComplete="off"
+            spellCheck={false}
+            className="fox-input mt-2 font-mono"
           />
           {(localError || state.error) && (
             <div className="mt-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.05] px-2.5 py-2 text-[9.5px] leading-relaxed text-rose-200/75">
@@ -403,10 +411,10 @@ function Setup({ state }: { state: BotState }) {
           )}
           <button type="button" disabled={saving} onClick={save} className="fox-btn fox-btn-primary mt-3 w-full">
             {saving ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />}
-            {saving ? 'Сохраняю…' : 'Сохранить и запустить'}
+            {saving ? 'Подключаю…' : 'Подключиться'}
           </button>
           <div className="mt-2 text-center text-[8.5px] text-white/30">
-            Токен не возвращается в интерфейс после сохранения
+            Ключ не возвращается в интерфейс после сохранения
           </div>
         </section>
       </div>
@@ -416,11 +424,27 @@ function Setup({ state }: { state: BotState }) {
 
 function OfflineCard({ state }: { state: BotState }) {
   const api = bridge()
+  const remote = Boolean(state.remote)
   const connecting = state.starting || (state.running && !state.ready)
-  const title = connecting ? 'Подключаю бота' : state.error ? 'Не удалось подключиться' : 'Бот не запущен'
+  const title = connecting
+    ? remote
+      ? 'Подключаюсь к серверу'
+      : 'Подключаю бота'
+    : state.error
+      ? remote
+        ? 'Нет связи с сервером'
+        : 'Не удалось подключиться'
+      : remote
+        ? 'Сервер не отвечает'
+        : 'Бот не запущен'
   const text = connecting
-    ? 'Устанавливаю соединение с Discord. Обычно это занимает пару секунд.'
-    : state.error || 'Токен сохранён. Запустите бота, чтобы открыть управление сервером.'
+    ? remote
+      ? 'Запрашиваю состояние у сервера. Обычно это занимает пару секунд.'
+      : 'Устанавливаю соединение с Discord. Обычно это занимает пару секунд.'
+    : state.error ||
+      (remote
+        ? 'Проверьте адрес и ключ API, затем попробуйте снова.'
+        : 'Токен сохранён. Запустите бота, чтобы открыть управление сервером.')
 
   return (
     <section className="panel max-w-2xl p-5 fox-rise">
@@ -435,19 +459,25 @@ function OfflineCard({ state }: { state: BotState }) {
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" disabled={connecting} onClick={() => api?.start()} className="fox-btn fox-btn-primary">
-          {connecting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />} Запустить
+          {connecting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />} {remote ? 'Переподключиться' : 'Запустить'}
         </button>
-        <button type="button" onClick={() => api?.stop()} className="fox-btn fox-btn-ghost">
-          Остановить
-        </button>
+        {!remote && (
+          <button type="button" onClick={() => api?.stop()} className="fox-btn fox-btn-ghost">
+            Остановить
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
-            if (window.confirm('Удалить сохранённый токен Discord?')) api?.clearToken()
+            if (remote) {
+              if (window.confirm('Отключить сервер?')) api?.clearRemoteConfig()
+            } else if (window.confirm('Удалить сохранённый токен Discord?')) {
+              api?.clearToken()
+            }
           }}
           className="fox-btn fox-btn-ghost text-rose-200/60"
         >
-          Удалить токен
+          {remote ? 'Отключить сервер' : 'Удалить токен'}
         </button>
       </div>
     </section>

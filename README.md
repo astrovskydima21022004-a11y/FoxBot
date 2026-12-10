@@ -8,6 +8,7 @@ Discord-бот для заявок и отчётов по мероприятия
 index.js            headless-точка входа для хостинга (node index.js)
 bot/
   bot.cjs           вся логика бота (discord.js), не зависит от Electron
+  api.cjs           HTTP API для удалённой панели
   data-dir.cjs      каталог хранения applications.json и reports.json
 electron/           десктопное приложение (main + preload + обёртка бота)
 src/                интерфейс панели (React + Vite)
@@ -44,6 +45,8 @@ src/                интерфейс панели (React + Vite)
 |---|---|---|
 | `DISCORD_TOKEN` / `DISCORD_BOT_TOKEN` | да | Токен бота (на Bothost используется `DISCORD_BOT_TOKEN`) |
 | `DATA_DIR` | нет | Каталог данных, по умолчанию `./data` |
+| `PANEL_API_KEY` | для панели | Ключ доступа к HTTP API; без него API отвечает 503 |
+| `PORT` / `API_PORT` | нет | Порт API, по умолчанию 3000 |
 
 ### Bothost
 
@@ -51,7 +54,8 @@ src/                интерфейс панели (React + Vite)
 - Главный файл: `index.js` (определяется автоматически).
 - Токен добавлять вручную не нужно: Bothost передаёт его в `DISCORD_BOT_TOKEN`.
 - Данные сохраняются в `/app/data` (Bothost задаёт `DATA_DIR` сам).
-- В репозитории есть `Dockerfile`. Если автосборка падает, в настройках бота включите **«Использовать Dockerfile из репозитория»** и запустите новый деплой.
+- Для удалённой панели добавьте переменную `PANEL_API_KEY` и подключите домен (вкладка «Домен», внутренний порт 3000).
+- Кастомный Dockerfile не включайте: автосборка Node.js надёжнее.
 
 ### Обновление на хостинге
 
@@ -73,6 +77,19 @@ npm run dist      # portable-сборка в release/
 ```
 
 Сборка на Windows: `build.ps1`.
+
+## Панель через сервер
+
+Приложение может не запускать бота локально, а подключаться к нему на хостинге.
+
+1. В Bothost добавьте `PANEL_API_KEY` и подключите домен (вкладка «Домен», внутренний порт 3000).
+2. В приложении на экране «Подключение к серверу» укажите адрес домена и этот ключ.
+3. Приложение опрашивает `/api/state` и отправляет действия в API.
+
+Эндпоинты: `GET /health`, `GET /api/state`, `POST /api/bot/restart`, `POST /api/bot/refresh`,
+`POST /api/guilds/select`, `POST /api/roles/toggle`, `POST /api/applications/:id/approve|reject`,
+`POST /api/applications/config`, `POST /api/panels/applications/publish`,
+`POST /api/panels/reports/publish`, `POST /api/reports/digest`.
 
 ## Данные
 
