@@ -24,6 +24,7 @@ const {
   publishDepartmentPanel,
   publishPromotionPanel,
   getPromotions,
+  getPromotionScreenshot,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -695,6 +696,17 @@ ipcMain.handle('promotions:panel:publish', async () => {
     }
   }
   return publishPromotionPanel()
+})
+
+ipcMain.handle('promotions:screenshot', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/promotions/${encodeURIComponent(String(id))}/screenshot`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getPromotionScreenshot(id)
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

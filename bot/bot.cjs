@@ -2628,7 +2628,7 @@ async function handlePromotionSubmit(interaction) {
   const position = interaction.fields.getTextInputValue('position').trim()
   const days = interaction.fields.getTextInputValue('days').trim()
 
-  const files = []
+  let screenshotData = ''
   const uploaded = interaction.fields.getUploadedFiles('screenshot')
   const attachment = uploaded?.first?.()
   if (attachment?.url) {
@@ -2636,31 +2636,12 @@ async function handlePromotionSubmit(interaction) {
       const response = await fetch(attachment.url)
       if (response.ok) {
         const buffer = Buffer.from(await response.arrayBuffer())
-        if (buffer.length && buffer.length <= 24 * 1024 * 1024) {
-          files.push(new AttachmentBuilder(buffer, { name: attachment.name || `promo-${Date.now()}.png` }))
+        if (buffer.length && buffer.length <= 6 * 1024 * 1024) {
+          screenshotData = buffer.toString('base64')
         }
       }
     } catch {}
   }
-
-  const embed = new EmbedBuilder()
-    .setColor(0x2ecc71)
-    .setTitle('Заявка на повышение')
-    .setAuthor({
-      name: interaction.user.tag || interaction.user.username,
-      iconURL: interaction.user.displayAvatarURL?.({ size: 128 })
-    })
-    .addFields(
-      { name: 'Игровой никнейм', value: nick || '—', inline: true },
-      { name: 'Должность', value: position || '—', inline: true },
-      { name: 'Дней на должности', value: days || '—', inline: true }
-    )
-    .setTimestamp()
-  if (files.length) embed.setImage(`attachment://${files[0].name}`)
-
-  const payload = { embeds: [embed] }
-  if (files.length) payload.files = files
-  const message = await channel.send(payload)
 
   const record = promotions.add({
     guildId: guild.id,
@@ -2669,10 +2650,9 @@ async function handlePromotionSubmit(interaction) {
     nick,
     position,
     days,
-    screenshotUrl: files.length ? message.attachments.first()?.url || '' : '',
+    screenshotData,
     createdAt: new Date().toISOString(),
-    channelId: channel.id,
-    messageId: message.id
+    channelId: channel.id
   })
 
   log('info', 'application', `Заявка на повышение от ${interaction.user.tag || interaction.user.username}`, {
@@ -2690,7 +2670,7 @@ function getPromotions() {
   const guild = currentGuild()
   const guildId = guild?.id || ''
   try {
-    const entries = promotions.list(guildId)
+    const entries = promotions.list(guildId).map(({ screenshotData, ...rest }) => rest)
     const users = stats.summarize().users || []
     const voiceMap = new Map(users.map(user => [user.userId, user.voice]))
     const hireMap = new Map(hires.stats(guildId).map(row => [row.userId, row]))
@@ -2732,6 +2712,16 @@ function getPromotions() {
     return { ok: true, entries, summaries }
   } catch (error) {
     return { ok: false, error: friendly(error?.message || error), entries: [], summaries: {} }
+  }
+}
+
+function getPromotionScreenshot(id) {
+  try {
+    const data = promotions.getScreenshot(id)
+    if (!data) return { ok: false, error: 'Скриншот не найден.' }
+    return { ok: true, dataUrl: `data:image/png;base64,${data}` }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
   }
 }
 
@@ -2924,6 +2914,7 @@ module.exports = {
   publishDepartmentPanel,
   publishPromotionPanel,
   getPromotions,
+  getPromotionScreenshot,
   getStats,
   isRunning,
   waitReady,

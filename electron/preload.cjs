@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   saveDepartmentConfig: config => ipcRenderer.invoke('departments:config:save', config),
   publishDepartmentPanel: () => ipcRenderer.invoke('departments:panel:publish'),
   getPromotions: () => ipcRenderer.invoke('promotions:get'),
+  getPromotionScreenshot: id => ipcRenderer.invoke('promotions:screenshot', id),
   publishPromotionPanel: () => ipcRenderer.invoke('promotions:panel:publish'),
   winMinimize: () => ipcRenderer.invoke('win:minimize'),
   winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),

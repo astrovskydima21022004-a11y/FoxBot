@@ -53,6 +53,7 @@ function add(entry) {
     position: String(entry.position || '').slice(0, 120),
     days: String(entry.days || '').slice(0, 40),
     screenshotUrl: String(entry.screenshotUrl || ''),
+    screenshotData: String(entry.screenshotData || ''),
     status: 'pending',
     createdAt: String(entry.createdAt || new Date().toISOString()),
     channelId: String(entry.channelId || ''),
@@ -101,4 +102,9 @@ function setPanel(panel) {
   flush()
 }
 
-module.exports = { init, add, list, setStatus, getChannelId, setChannelId, getPanel, setPanel, flush }
+function getScreenshot(id) {
+  const entry = store.entries.find(item => item.id === String(id))
+  return entry?.screenshotData || ''
+}
+
+module.exports = { init, add, list, setStatus, getChannelId, setChannelId, getPanel, setPanel, getScreenshot, flush }

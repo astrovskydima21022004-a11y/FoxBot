@@ -202,6 +202,12 @@ export type PromotionSummary = {
   voice: { week: number; month: number; all: number }
 }
 
+export type PromotionScreenshotPayload = {
+  ok: boolean
+  dataUrl?: string
+  error?: string
+}
+
 export type PromotionsPayload = {
   ok: boolean
   error?: string
@@ -318,6 +324,7 @@ export type FoxBridge = {
   }) => Promise<ActionResult & { channelId?: string; threadsChannelId?: string; departments?: DepartmentConfig[] }>
   publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
   getPromotions: () => Promise<PromotionsPayload>
+  getPromotionScreenshot: (id: string) => Promise<PromotionScreenshotPayload>
   publishPromotionPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>

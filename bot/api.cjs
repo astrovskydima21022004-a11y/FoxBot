@@ -101,6 +101,11 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getPromotions())
       }
 
+      const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)
+      if (req.method === 'GET' && promoShot) {
+        return sendJson(res, 200, bot.getPromotionScreenshot(decodeURIComponent(promoShot[1])))
+      }
+
       const body = req.method === 'POST' ? await readBody(req) : {}
 
       if (req.method === 'POST' && pathname === '/api/bot/restart') {

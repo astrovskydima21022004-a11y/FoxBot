@@ -40,6 +40,8 @@ export default function Promotions({ guild }: { guild: GuildData }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [screenshot, setScreenshot] = useState<string | null>(null)
+  const [screenshotLoading, setScreenshotLoading] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [publishMessage, setPublishMessage] = useState<string | null>(null)
 
@@ -73,6 +75,31 @@ export default function Promotions({ guild }: { guild: GuildData }) {
   )
   const summary = selected ? data?.summaries?.[selected.userId] : null
   const member = selected ? guild.members.find(item => item.id === selected.userId) : null
+
+  useEffect(() => {
+    let cancelled = false
+    setScreenshot(null)
+    setScreenshotLoading(false)
+    if (!api || !selected) return () => { cancelled = true }
+
+    setScreenshotLoading(true)
+    api
+      .getPromotionScreenshot(selected.id)
+      .then(result => {
+        if (cancelled) return
+        setScreenshot(result?.ok && result.dataUrl ? result.dataUrl : null)
+      })
+      .catch(() => {
+        if (!cancelled) setScreenshot(null)
+      })
+      .finally(() => {
+        if (!cancelled) setScreenshotLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [api, selected])
 
   async function publish() {
     if (!api) return
@@ -263,14 +290,27 @@ export default function Promotions({ guild }: { guild: GuildData }) {
                 </div>
               </div>
 
-              {selected.screenshotUrl && (
-                <a href={selected.screenshotUrl} target="_blank" rel="noreferrer" className="mt-3 block">
+              {screenshot || selected.screenshotUrl ? (
+                <a
+                  href={screenshot || selected.screenshotUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 block"
+                >
                   <img
-                    src={selected.screenshotUrl}
+                    src={screenshot || selected.screenshotUrl}
                     alt="Скриншот активности"
                     className="max-h-[260px] w-full rounded-[10px] border border-white/[0.08] object-contain"
                   />
                 </a>
+              ) : screenshotLoading ? (
+                <div className="mt-3 flex items-center gap-1.5 text-[9px] text-white/35">
+                  <Loader2 className="size-3 animate-spin" /> Загрузка скриншота…
+                </div>
+              ) : (
+                <div className="mt-3 rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[9px] text-white/35">
+                  Скриншот не сохранился — попросите отправить заявку ещё раз.
+                </div>
               )}
             </>
           )}
