@@ -48,6 +48,7 @@ const DEFAULT_APPROVE_DM: ApplicationApproveDm = {
   title: 'Заявка одобрена',
   color: '#35c26b',
   text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!',
+  text2: '',
   images: [],
 }
 
@@ -227,6 +228,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
     questions: [],
   })
   const [busy, setBusy] = useState('')
+  const [dmPart, setDmPart] = useState<1 | 2>(1)
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [reviewError, setReviewError] = useState('')
 
@@ -296,16 +298,18 @@ export default function Applications({ state, guild }: { state: BotState; guild:
 
   const dmAreaRef = useRef<HTMLTextAreaElement>(null)
   const dmFileRef = useRef<HTMLInputElement>(null)
+  const dmKey: 'text' | 'text2' = dmPart === 1 ? 'text' : 'text2'
+  const dmValue = draft.approveDm[dmKey] || ''
 
   function dmSetText(value: string) {
-    setDraft(current => ({ ...current, approveDm: { ...current.approveDm, text: value } }))
+    setDraft(current => ({ ...current, approveDm: { ...current.approveDm, [dmKey]: value } }))
     setNotice(null)
   }
 
   function dmApply(before: string, after = before, placeholder = 'текст') {
     const area = dmAreaRef.current
     if (!area) return
-    const value = draft.approveDm.text
+    const value = dmValue
     const start = area.selectionStart
     const end = area.selectionEnd
     const selected = value.slice(start, end) || placeholder
@@ -319,7 +323,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   function dmToggle(before: string, after = before) {
     const area = dmAreaRef.current
     if (!area) return
-    const value = draft.approveDm.text
+    const value = dmValue
     const start = area.selectionStart
     const end = area.selectionEnd
     const selected = value.slice(start, end)
@@ -352,7 +356,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   function dmLinePrefix(prefix: string) {
     const area = dmAreaRef.current
     if (!area) return
-    const value = draft.approveDm.text
+    const value = dmValue
     const start = area.selectionStart
     const end = area.selectionEnd
     const lineStart = value.lastIndexOf('\n', start - 1) + 1
@@ -672,6 +676,26 @@ export default function Applications({ state, guild }: { state: BotState; guild:
               </div>
             </div>
 
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              {([1, 2] as const).map(part => (
+                <button
+                  key={part}
+                  type="button"
+                  onClick={() => setDmPart(part)}
+                  className={`rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                    dmPart === part
+                      ? 'border-white/20 bg-white/[0.06] text-white/85'
+                      : 'border-white/[0.06] text-white/35 hover:text-white/60'
+                  }`}
+                >
+                  Сообщение {part}
+                </button>
+              ))}
+              <span className="ml-1 text-[8px] text-white/25">
+                {dmPart === 2 ? 'необязательное — не отправится, если пусто' : 'основное сообщение'}
+              </span>
+            </div>
+
             {draft.approveDm.enabled && (
               <>
                 <div className="mt-2 flex flex-wrap gap-1">
@@ -741,7 +765,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                   }}
                 />
 
-                {draft.approveDm.images?.length > 0 && (
+                {dmPart === 1 && draft.approveDm.images?.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {draft.approveDm.images.map((image, index) => (
                       <div
@@ -766,7 +790,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                   </div>
                 )}
 
-                {draft.approveDm.mode === 'embed' && (
+                {draft.approveDm.mode === 'embed' && dmPart === 1 && (
                   <div className="mt-2 flex items-center gap-2">
                     <input
                       value={draft.approveDm.title}
@@ -798,13 +822,8 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                 <div className="relative mt-2">
                   <textarea
                     ref={dmAreaRef}
-                    value={draft.approveDm.text}
-                    onChange={event =>
-                      setDraft(current => ({
-                        ...current,
-                        approveDm: { ...current.approveDm, text: event.target.value }
-                      }))
-                    }
+                    value={dmValue}
+                    onChange={event => dmSetText(event.target.value)}
                     onKeyDown={event => {
                       if (!(event.ctrlKey || event.metaKey)) return
                       const key = event.key.toLowerCase()
@@ -820,11 +839,15 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                       }
                     }}
                     maxLength={4000}
-                    placeholder="Текст, который получит кандидат в ЛС…"
+                    placeholder={
+                      dmPart === 2
+                        ? 'Второе сообщение — необязательно. Например, ссылка на Discord и правила.'
+                        : 'Текст, который получит кандидат в ЛС…'
+                    }
                     className="fox-input min-h-[150px] w-full resize-y rounded-[11px] px-3 py-2.5 text-[11px] leading-relaxed"
                   />
                   <div className="pointer-events-none absolute right-2 bottom-2 font-mono text-[9px] text-white/25">
-                    {draft.approveDm.text.length} / 4000
+                    {dmValue.length} / 4000
                   </div>
                 </div>
                 <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">

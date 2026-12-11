@@ -108,6 +108,7 @@ function normalizeApproveDm(input) {
       ? (color.startsWith('#') ? color : `#${color}`).toLowerCase()
       : DEFAULT_APPROVE_DM.color,
     text: String(raw.text ?? DEFAULT_APPROVE_DM.text).slice(0, 4000),
+    text2: String(raw.text2 ?? '').slice(0, 4000),
     images: normalizeDmImages(raw.images)
   }
 }
@@ -1884,6 +1885,7 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
   const user = member?.user
   if (!user) return
   const text = fillDmPlaceholders(dm.text, { nick, guild })
+  const text2 = fillDmPlaceholders(dm.text2 || '', { nick, guild }).trim()
   const files = (dm.images || []).map(
     (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
   )
@@ -1895,6 +1897,11 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
       if (dm.title) embed.setTitle(dm.title)
       if (files.length) embed.setImage(`attachment://${files[0].name}`)
       await user.send({ embeds: [embed], files })
+      if (text2) {
+        await user.send({
+          embeds: [new EmbedBuilder().setColor(normalizeHexColor(dm.color)).setDescription(text2)]
+        })
+      }
     } else {
       const chunks = splitDmText(text)
       for (let index = 0; index < chunks.length; index += 1) {
@@ -1902,6 +1909,11 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
           await user.send({ content: chunks[index], files })
         } else {
           await user.send(chunks[index])
+        }
+      }
+      if (text2) {
+        for (const chunk of splitDmText(text2)) {
+          await user.send(chunk)
         }
       }
     }
