@@ -8,6 +8,7 @@ import {
   Upload,
   UserCheck,
   Volume2,
+  X,
 } from 'lucide-react'
 import { bridge, type GuildData, type PromotionEntry, type PromotionsPayload } from '../types'
 
@@ -42,6 +43,7 @@ export default function Promotions({ guild }: { guild: GuildData }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [screenshot, setScreenshot] = useState<string | null>(null)
   const [screenshotLoading, setScreenshotLoading] = useState(false)
+  const [preview, setPreview] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [publishMessage, setPublishMessage] = useState<string | null>(null)
 
@@ -100,6 +102,15 @@ export default function Promotions({ guild }: { guild: GuildData }) {
       cancelled = true
     }
   }, [api, selected])
+
+  useEffect(() => {
+    if (!preview) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview])
 
   async function publish() {
     if (!api) return
@@ -291,18 +302,21 @@ export default function Promotions({ guild }: { guild: GuildData }) {
               </div>
 
               {screenshot || selected.screenshotUrl ? (
-                <a
-                  href={screenshot || selected.screenshotUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 block"
+                <button
+                  type="button"
+                  onClick={() => setPreview(screenshot || selected.screenshotUrl)}
+                  className="group mt-3 block w-full cursor-zoom-in rounded-[10px] focus:outline-none"
+                  title="Открыть скриншот на весь экран"
                 >
                   <img
                     src={screenshot || selected.screenshotUrl}
                     alt="Скриншот активности"
-                    className="max-h-[260px] w-full rounded-[10px] border border-white/[0.08] object-contain"
+                    className="max-h-[260px] w-full rounded-[10px] border border-white/[0.08] object-contain transition-colors group-hover:border-[color:var(--fox-accent)]/40"
                   />
-                </a>
+                  <span className="mt-1 block text-center text-[8.5px] text-white/30 group-hover:text-white/50">
+                    нажмите, чтобы увеличить
+                  </span>
+                </button>
               ) : screenshotLoading ? (
                 <div className="mt-3 flex items-center gap-1.5 text-[9px] text-white/35">
                   <Loader2 className="size-3 animate-spin" /> Загрузка скриншота…
@@ -316,6 +330,30 @@ export default function Promotions({ guild }: { guild: GuildData }) {
           )}
         </section>
       </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setPreview(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setPreview(null)}
+            className="absolute right-4 top-4 flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            aria-label="Закрыть"
+          >
+            <X className="size-4" />
+          </button>
+          <img
+            src={preview}
+            alt="Скриншот активности"
+            className="max-h-[92vh] max-w-[94vw] rounded-[12px] border border-white/10 object-contain shadow-2xl"
+            onClick={event => event.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   )
 }
