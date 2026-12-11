@@ -1880,7 +1880,7 @@ async function publishReportPanel() {
   }
 }
 
-async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
+async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text', title = '', color } = {}) {
   if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
   if (!guild) return { ok: false, error: 'Сервер не выбран.' }
@@ -1899,6 +1899,13 @@ async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
 
   const content = String(text || '').trim()
   if (!content) return { ok: false, error: 'Текст объявления пуст.' }
+  const embedMode = String(mode) === 'embed'
+  if (!embedMode && content.length > 2000) {
+    return { ok: false, error: 'Слишком длинный текст: для обычного сообщения лимит 2000 символов.' }
+  }
+  if (embedMode && content.length > 4000) {
+    return { ok: false, error: 'Слишком длинный текст: для объявления лимит 4000 символов.' }
+  }
 
   const files = []
   const urls = Array.isArray(imageUrls) ? imageUrls.filter(Boolean).slice(0, 10) : []
@@ -1922,7 +1929,19 @@ async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
     }
   }
 
-  const payload = { content }
+  const payload = {}
+  if (embedMode) {
+    const embed = new EmbedBuilder().setDescription(content)
+    const cleanTitle = String(title || '').trim()
+    if (cleanTitle) embed.setTitle(cleanTitle.slice(0, 256))
+    const parsed = Number(color)
+    embed.setColor(Number.isFinite(parsed) && parsed >= 0 ? parsed : 0xff3052)
+    if (files.length) embed.setImage(`attachment://${files[0].name}`)
+    embed.setTimestamp()
+    payload.embeds = [embed]
+  } else {
+    payload.content = content
+  }
   if (files.length) payload.files = files
   const message = await channel.send(payload)
 
@@ -1930,6 +1949,7 @@ async function sendAnnouncement({ channelId, text, imageUrls = [] } = {}) {
     channelId: channel.id,
     messageId: message.id,
     images: files.length,
+    mode: embedMode ? 'embed' : 'text',
     guildId: guild.id
   })
   push()

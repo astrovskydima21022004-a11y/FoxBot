@@ -124,7 +124,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(await bot.sendAnnouncement({
           channelId: body.channelId,
           text: body.text,
-          imageUrls: body.imageUrls
+          imageUrls: body.imageUrls,
+          mode: body.mode,
+          title: body.title,
+          color: body.color
         })))
       }
 

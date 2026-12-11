@@ -13,7 +13,8 @@ const {
   LabelBuilder,
   FileUploadBuilder,
   AttachmentBuilder,
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  AuditLogEvent
 } = require('discord.js')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -307,7 +308,7 @@ function buildDailyDigestEmbed(guild, dateKey) {
   return embed
 }
 
-async function sendDailyDigest(guild, dateKey) {
+async function sendDailyDigest(guild, dateKey, { markAuto = false } = {}) {
   if (!guild || !dateKey) {
     return { ok: false, error: 'Не удалось определить дату сводки.' }
   }
@@ -320,10 +321,12 @@ async function sendDailyDigest(guild, dateKey) {
 
   const reports = dailyDigestReports(guild.id, dateKey)
   const message = await channel.send({ embeds: [buildDailyDigestEmbed(guild, dateKey)] })
-  const store = getReportStore()
-  store.meta = store.meta || { lastDigestDate: '' }
-  store.meta.lastDigestDate = dateKey
-  saveReportStore()
+  if (markAuto) {
+    const store = getReportStore()
+    store.meta = store.meta || {}
+    store.meta.lastAutoDigestDate = dateKey
+    saveReportStore()
+  }
   return { ok: true, dateKey, count: reports.length, messageId: message.id }
 }
 
@@ -336,26 +339,26 @@ async function checkDailyDigest() {
   if (!now.dateKey) return
 
   const store = getReportStore()
-  store.meta = store.meta || { lastDigestDate: '' }
-  if (!store.meta.lastDigestDate) {
-    store.meta.lastDigestDate = moscowParts(Date.now() - 86_400_000).dateKey
+  store.meta = store.meta || {}
+  if (!store.meta.lastAutoDigestDate) {
+    store.meta.lastAutoDigestDate = moscowParts(Date.now() - 86_400_000).dateKey
     saveReportStore()
   }
 
   const yesterdayKey = moscowParts(Date.now() - 86_400_000).dateKey
-  const shouldCatchUp = store.meta.lastDigestDate < yesterdayKey
+  const shouldCatchUp = store.meta.lastAutoDigestDate < yesterdayKey
   const shouldSendToday =
-    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastDigestDate < now.dateKey
+    now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastAutoDigestDate < now.dateKey
   if (!shouldCatchUp && !shouldSendToday) return
 
   digestSending = true
   try {
     if (shouldCatchUp) {
-      const result = await sendDailyDigest(guild, yesterdayKey)
+      const result = await sendDailyDigest(guild, yesterdayKey, { markAuto: true })
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
     if (shouldSendToday) {
-      const result = await sendDailyDigest(guild, now.dateKey)
+      const result = await sendDailyDigest(guild, now.dateKey, { markAuto: true })
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
   } finally {
@@ -467,6 +470,24 @@ function applicationStatusColor(status) {
 function truncate(value, max = 1024) {
   const text = String(value || '—')
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+async function auditAuthor(guild, type, targetId, extraCheck) {
+  if (!guild) return null
+  try {
+    const logs = await guild.fetchAuditLogs({ type, limit: 3 })
+    for (const entry of logs.entries.values()) {
+      if (entry.createdTimestamp && Date.now() - entry.createdTimestamp > 20_000) continue
+      if (targetId && String(entry.targetId) !== String(targetId)) continue
+      if (extraCheck && !extraCheck(entry)) continue
+      const executor = entry.executor
+      if (!executor || executor.bot && executor.id === client?.user?.id) return null
+      return { id: executor.id, name: executor.tag || executor.username || executor.id }
+    }
+    return null
+  } catch {
+    return null
+  }
 }
 
 function isRunning() {
@@ -682,38 +703,60 @@ async function startBot(token, onState) {
         channel: newMessage.channel?.name
       })
     })
-    client.on(Events.MessageDelete, message => {
+    client.on(Events.MessageDelete, async message => {
       if (!message?.guild) return
       const author = message.author?.tag || message.author?.username || '?'
       const channel = message.channel?.name || '<канал>'
       const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
-      log('warn', 'message', `Удалено сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
+      const actor = message.author?.id
+        ? await auditAuthor(message.guild, AuditLogEvent.MessageDelete, message.author.id, entry =>
+            !entry.extra?.channel?.id || entry.extra.channel.id === message.channelId
+          )
+        : null
+      log('warn', 'message', `Удалено сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}${actor ? ` · удалил: ${actor.name}` : ''}`, {
         channelId: message.channelId,
         messageId: message.id,
-        channel: message.channel?.name
+        channel: message.channel?.name,
+        actor: actor?.name,
+        actorId: actor?.id
       })
     })
-    client.on(Events.MessageBulkDelete, messages => {
-      const channel = messages.first()?.channel?.name || '<канал>'
-      log('warn', 'message', `Массовое удаление: ${messages.size} сообщений в #${channel}`, {
+    client.on(Events.MessageBulkDelete, async messages => {
+      const first = messages.first()
+      const channel = first?.channel?.name || '<канал>'
+      const actor = first?.guild && first?.channelId
+        ? await auditAuthor(first.guild, AuditLogEvent.MessageBulkDelete, first.channelId)
+        : null
+      log('warn', 'message', `Массовое удаление: ${messages.size} сообщений в #${channel}${actor ? ` · удалил: ${actor.name}` : ''}`, {
         channel: messages.first()?.channel?.name,
         channelId: messages.first()?.channelId,
         count: messages.size
       })
     })
-    client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+    client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
       const user = newState.member?.user?.tag || oldState.member?.user?.tag || newState.id || '?'
       const userId = newState.id || oldState.id || '?'
       const oldChannel = oldState.channel
       const newChannel = newState.channel
+      const guild = newState.guild || oldState.guild
       const at = (channel, name) => ({ userId, channelId: channel?.id, channel: channel?.name })
 
       if (!oldChannel && newChannel) {
         log('info', 'voice', `${user} зашёл в голосовой канал #${newChannel.name}`, at(newChannel))
       } else if (oldChannel && !newChannel) {
-        log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}`, at(oldChannel))
+        const actor = await auditAuthor(guild, AuditLogEvent.MemberDisconnect, userId)
+        log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}${actor ? ` · отключил: ${actor.name}` : ''}`, {
+          ...at(oldChannel),
+          actor: actor?.name,
+          actorId: actor?.id
+        })
       } else if (oldChannel && newChannel && oldChannel.id !== newChannel.id) {
-        log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}`, at(newChannel))
+        const actor = await auditAuthor(guild, AuditLogEvent.MemberMove, userId)
+        log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}${actor ? ` · переместил: ${actor.name}` : ''}`, {
+          ...at(newChannel),
+          actor: actor?.name,
+          actorId: actor?.id
+        })
       }
 
       if (newChannel && newState.streaming !== oldState.streaming) {
@@ -729,24 +772,52 @@ async function startBot(token, onState) {
         log('info', 'voice', newState.selfDeaf ? `${user} отключил звук в #${newChannel.name}` : `${user} включил звук в #${newChannel.name}`, at(newChannel))
       }
       if (newChannel && newState.mute !== oldState.mute) {
-        log('warn', 'voice', newState.mute ? `${user} заглушен админом в #${newChannel.name}` : `${user} разглушен админом в #${newChannel.name}`, at(newChannel))
+        const actor = await auditAuthor(guild, AuditLogEvent.MemberMute, userId)
+        log('warn', 'voice', `${user} ${newState.mute ? 'заглушен' : 'разглушен'} админом в #${newChannel.name}${actor ? ` · ${actor.name}` : ''}`, {
+          ...at(newChannel),
+          actor: actor?.name,
+          actorId: actor?.id
+        })
       }
       if (newChannel && newState.deaf !== oldState.deaf) {
-        log('warn', 'voice', newState.deaf ? `${user} отключён от звука админом в #${newChannel.name}` : `${user} подключён к звуку админом в #${newChannel.name}`, at(newChannel))
+        const actor = await auditAuthor(guild, AuditLogEvent.MemberDeafen, userId)
+        log('warn', 'voice', `${user} ${newState.deaf ? 'отключён от звука' : 'подключён к звуку'} админом в #${newChannel.name}${actor ? ` · ${actor.name}` : ''}`, {
+          ...at(newChannel),
+          actor: actor?.name,
+          actorId: actor?.id
+        })
       }
     })
-    client.on(Events.ChannelCreate, channel => {
+    client.on(Events.ChannelCreate, async channel => {
       if (!channel.guild) return
-      log('info', 'channel', `Создан канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+      const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelCreate, channel.id)
+      log('info', 'channel', `Создан канал #${channel.name}${actor ? ` · создал: ${actor.name}` : ''}`, {
+        channelId: channel.id,
+        type: channel.type,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.ChannelDelete, channel => {
+    client.on(Events.ChannelDelete, async channel => {
       if (!channel.guild) return
-      log('warn', 'channel', `Удалён канал #${channel.name}`, { channelId: channel.id, type: channel.type })
+      const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelDelete, channel.id)
+      log('warn', 'channel', `Удалён канал #${channel.name}${actor ? ` · удалил: ${actor.name}` : ''}`, {
+        channelId: channel.id,
+        type: channel.type,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.ChannelUpdate, (oldChannel, newChannel) => {
+    client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
       if (!newChannel?.guild || !oldChannel) return
       if (oldChannel.name !== newChannel.name) {
-        log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}`, { channelId: newChannel.id, type: newChannel.type })
+        const actor = await auditAuthor(newChannel.guild, AuditLogEvent.ChannelUpdate, newChannel.id)
+        log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}${actor ? ` · изменил: ${actor.name}` : ''}`, {
+          channelId: newChannel.id,
+          type: newChannel.type,
+          actor: actor?.name,
+          actorId: actor?.id
+        })
       }
     })
     client.on(Events.ThreadCreate, thread => {
@@ -767,50 +838,103 @@ async function startBot(token, onState) {
       log('info', 'member', `Присоединился: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
       push()
     })
-    client.on(Events.GuildMemberRemove, member => {
-      log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+    client.on(Events.GuildMemberRemove, async member => {
+      const kicker = await auditAuthor(member.guild, AuditLogEvent.MemberKick, member.id)
+      if (kicker) {
+        log('warn', 'member', `Кикнут: ${member.user?.tag || member.id} · модератор: ${kicker.name}`, {
+          memberId: member.id,
+          guildId: member.guild.id,
+          actor: kicker.name,
+          actorId: kicker.id
+        })
+      } else {
+        log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      }
       push()
     })
-    client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+    client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
       if (!oldMember || !newMember) return
       const user = newMember.user?.tag || newMember.id
       if (oldMember.nickname !== newMember.nickname) {
-        log('info', 'member', `Сменил ник: ${user}`, {
+        const actor = await auditAuthor(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id)
+        log('info', 'member', `Сменил ник: ${user}${actor ? ` · изменил: ${actor.name}` : ''}`, {
           memberId: newMember.id,
           from: oldMember.nickname || '<без ника>',
-          to: newMember.nickname || '<без ника>'
+          to: newMember.nickname || '<без ника>',
+          actor: actor?.name,
+          actorId: actor?.id
         })
       }
       const oldIds = new Set(oldMember.roles?.cache?.keys?.() ?? [])
       const newIds = new Set(newMember.roles?.cache?.keys?.() ?? [])
       const added = [...newIds].filter(id => !oldIds.has(id) && id !== newMember.guild?.id)
       const removed = [...oldIds].filter(id => !newIds.has(id) && id !== newMember.guild?.id)
+      const roleActor = added.length || removed.length
+        ? await auditAuthor(newMember.guild, AuditLogEvent.MemberRoleUpdate, newMember.id)
+        : null
+      const actorSuffix = roleActor ? ` · изменил: ${roleActor.name}` : ''
       for (const roleId of added) {
         const role = newMember.guild?.roles?.cache?.get(roleId)
-        log('info', 'role', `${user} получил роль «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+        log('info', 'role', `${user} получил роль «${role?.name || roleId}»${actorSuffix}`, {
+          memberId: newMember.id,
+          roleId,
+          guildId: newMember.guild?.id,
+          actor: roleActor?.name,
+          actorId: roleActor?.id
+        })
       }
       for (const roleId of removed) {
         const role = oldMember.guild?.roles?.cache?.get(roleId)
-        log('warn', 'role', `${user} лишился роли «${role?.name || roleId}»`, { memberId: newMember.id, roleId, guildId: newMember.guild?.id })
+        log('warn', 'role', `${user} лишился роли «${role?.name || roleId}»${actorSuffix}`, {
+          memberId: newMember.id,
+          roleId,
+          guildId: newMember.guild?.id,
+          actor: roleActor?.name,
+          actorId: roleActor?.id
+        })
       }
       push()
     })
-    client.on(Events.GuildRoleCreate, role => {
-      log('info', 'role', `Создана роль «${role.name}»`, { roleId: role.id })
+    client.on(Events.GuildRoleCreate, async role => {
+      const actor = await auditAuthor(role.guild, AuditLogEvent.RoleCreate, role.id)
+      log('info', 'role', `Создана роль «${role.name}»${actor ? ` · создал: ${actor.name}` : ''}`, {
+        roleId: role.id,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.GuildRoleDelete, role => {
-      log('warn', 'role', `Удалена роль «${role.name}»`, { roleId: role.id })
+    client.on(Events.GuildRoleDelete, async role => {
+      const actor = await auditAuthor(role.guild, AuditLogEvent.RoleDelete, role.id)
+      log('warn', 'role', `Удалена роль «${role.name}»${actor ? ` · удалил: ${actor.name}` : ''}`, {
+        roleId: role.id,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.GuildRoleUpdate, (oldRole, newRole) => {
-      if (oldRole && newRole && oldRole.name !== newRole.name) {
-        log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»`, { roleId: newRole.id })
-      }
+    client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
+      if (!oldRole || !newRole || oldRole.name === newRole.name) return
+      const actor = await auditAuthor(newRole.guild, AuditLogEvent.RoleUpdate, newRole.id)
+      log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»${actor ? ` · изменил: ${actor.name}` : ''}`, {
+        roleId: newRole.id,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.GuildBanAdd, ban => {
-      log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    client.on(Events.GuildBanAdd, async ban => {
+      const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanAdd, ban.user?.id)
+      log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
+        userId: ban.user?.id,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
-    client.on(Events.GuildBanRemove, ban => {
-      log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}`, { userId: ban.user?.id })
+    client.on(Events.GuildBanRemove, async ban => {
+      const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanRemove, ban.user?.id)
+      log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
+        userId: ban.user?.id,
+        actor: actor?.name,
+        actorId: actor?.id
+      })
     })
     client.on(Events.MessageReactionAdd, (reaction, reactor) => {
       if (!reaction?.message?.guild) return
