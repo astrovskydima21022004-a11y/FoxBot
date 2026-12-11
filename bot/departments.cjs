@@ -31,7 +31,7 @@ const DEFAULT_DEPARTMENTS = [
 ]
 
 let filePath = ''
-let store = { channelId: '', panel: null, departments: [] }
+let store = { channelId: '', threadsChannelId: '', panel: null, departments: [] }
 let dirty = false
 let timer = null
 let initialized = false
@@ -83,6 +83,7 @@ function normalizeDepartments(input) {
 function defaults() {
   return {
     channelId: '',
+    threadsChannelId: '',
     panel: null,
     departments: DEFAULT_DEPARTMENTS.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) }))
   }
@@ -109,6 +110,7 @@ function init(dir) {
     if (raw && typeof raw === 'object') {
       store = {
         channelId: String(raw.channelId || ''),
+        threadsChannelId: String(raw.threadsChannelId || ''),
         panel: raw.panel && typeof raw.panel === 'object' ? raw.panel : null,
         departments: normalizeDepartments(raw.departments)
       }
@@ -128,6 +130,7 @@ function init(dir) {
 function get() {
   return {
     channelId: store.channelId || '',
+    threadsChannelId: store.threadsChannelId || '',
     panel: store.panel || null,
     departments: store.departments.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) }))
   }
@@ -136,6 +139,7 @@ function get() {
 function save(patch = {}) {
   const next = get()
   if (patch.channelId !== undefined) next.channelId = String(patch.channelId || '')
+  if (patch.threadsChannelId !== undefined) next.threadsChannelId = String(patch.threadsChannelId || '')
   if (Array.isArray(patch.departments)) next.departments = normalizeDepartments(patch.departments)
   store = { ...next, panel: store.panel }
   dirty = true

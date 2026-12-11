@@ -23,6 +23,7 @@ export default function Departments({ guild }: { guild: GuildData }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [channelId, setChannelId] = useState('')
+  const [threadsChannelId, setThreadsChannelId] = useState('')
   const [departments, setDepartments] = useState<DepartmentConfig[]>([])
   const [saving, setSaving] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
@@ -47,6 +48,7 @@ export default function Departments({ guild }: { guild: GuildData }) {
       }
       setData(result)
       setChannelId(result.channelId || '')
+      setThreadsChannelId(result.threadsChannelId || '')
       setDepartments(
         (result.departments || []).map(department => ({
           ...department,
@@ -143,7 +145,7 @@ export default function Departments({ guild }: { guild: GuildData }) {
     setSaving(true)
     setSavedMessage(null)
     try {
-      const result = await api.saveDepartmentConfig({ channelId, departments })
+      const result = await api.saveDepartmentConfig({ channelId, threadsChannelId, departments })
       if (!result.ok) {
         setSavedMessage(result.error || 'Не удалось сохранить')
         return
@@ -209,6 +211,23 @@ export default function Departments({ guild }: { guild: GuildData }) {
             }}
             options={[
               { value: '', label: 'автоматически (по имени «выбор-отдела»)' },
+              ...textChannels.map(channel => ({ value: channel.id, label: `#${channel.name}` }))
+            ]}
+            className="w-full"
+          />
+        </div>
+        <div className="min-w-[220px] flex-1">
+          <div className="mb-1 text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">
+            Канал для заявок (ветки)
+          </div>
+          <Select
+            value={threadsChannelId}
+            onChange={id => {
+              setThreadsChannelId(id)
+              setSavedMessage(null)
+            }}
+            options={[
+              { value: '', label: 'там же, где кнопки' },
               ...textChannels.map(channel => ({ value: channel.id, label: `#${channel.name}` }))
             ]}
             className="w-full"

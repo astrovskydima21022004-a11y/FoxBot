@@ -176,6 +176,7 @@ export type DepartmentsPayload = {
   ok: boolean
   error?: string
   channelId: string
+  threadsChannelId?: string
   panel?: { channelId: string; messageId: string } | null
   departments: DepartmentConfig[]
 }
@@ -284,8 +285,9 @@ export type FoxBridge = {
   getDepartmentConfig: () => Promise<DepartmentsPayload>
   saveDepartmentConfig: (config: {
     channelId?: string
+    threadsChannelId?: string
     departments: DepartmentConfig[]
-  }) => Promise<ActionResult & { channelId?: string; departments?: DepartmentConfig[] }>
+  }) => Promise<ActionResult & { channelId?: string; threadsChannelId?: string; departments?: DepartmentConfig[] }>
   publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>

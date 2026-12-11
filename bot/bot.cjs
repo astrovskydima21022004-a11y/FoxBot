@@ -2290,6 +2290,26 @@ function findDepartmentChannel(guild) {
   )
 }
 
+function findThreadsChannel(guild, fallback) {
+  const config = departments.get()
+  if (config.threadsChannelId) {
+    const channel = guild.channels.cache.get(config.threadsChannelId)
+    if (channel) return channel
+  }
+  return (
+    findTextChannel(guild, /заявк|лог[^а-яё]*заяв|при[её]м[^а-яё]*заяв/i) ||
+    fallback
+  )
+}
+
+async function removeThreadSystemMessage(channel) {
+  try {
+    const messages = await channel.messages.fetch({ limit: 8 })
+    const system = messages.find(message => message.system && message.type === 18)
+    if (system) await system.delete().catch(() => {})
+  } catch {}
+}
+
 function departmentPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x5865f2)
@@ -2355,13 +2375,15 @@ async function saveDepartmentConfig(input = {}) {
   const guild = currentGuild()
   if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channelId = String(input?.channelId || '')
-  if (channelId) {
-    const channel = guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+  const threadsChannelId = String(input?.threadsChannelId || '')
+  for (const [label, id] of [['панели', channelId], ['веток', threadsChannelId]]) {
+    if (!id) continue
+    const channel = guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null))
     if (!channel || !channel.isTextBased?.()) {
-      return { ok: false, error: 'Выбранный канал не найден.' }
+      return { ok: false, error: `Канал ${label} не найден или не является текстовым.` }
     }
   }
-  const saved = departments.save({ channelId, departments: input?.departments })
+  const saved = departments.save({ channelId, threadsChannelId, departments: input?.departments })
   return { ok: true, ...saved }
 }
 
@@ -2400,6 +2422,7 @@ async function handleDepartmentSubmit(interaction) {
   if (!channel || !channel.isTextBased?.()) {
     return interaction.reply({ content: 'Канал «выбор-отдела» не найден.', ephemeral: true })
   }
+  const threadsChannel = findThreadsChannel(guild, channel)
 
   const user = interaction.user
   const embed = new EmbedBuilder()
@@ -2428,12 +2451,13 @@ async function handleDepartmentSubmit(interaction) {
 
   let thread = null
   try {
-    thread = await channel.threads.create({
+    thread = await threadsChannel.threads.create({
       name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
       autoArchiveDuration: 1440,
       type: ChannelType.PublicThread,
       reason: 'Заявка в отдел'
     })
+    await removeThreadSystemMessage(threadsChannel)
   } catch {
     thread = null
   }
@@ -2445,7 +2469,7 @@ async function handleDepartmentSubmit(interaction) {
   }
   if (role) payload.content = `<@&${role.id}>`
 
-  const target = thread || channel
+  const target = thread || threadsChannel
   await target.send(payload)
 
   log('info', 'application', `Заявка в отдел ${dept.title} от ${user.tag || user.username}`, {
