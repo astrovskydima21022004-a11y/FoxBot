@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = {
   thresholds: {
     channelDelete: 2,
     roleDelete: 3,
+    roleRemove: 3,
     ban: 3,
     kick: 3,
     bulkDelete: 3
@@ -27,6 +28,7 @@ const DEFAULT_CONFIG = {
 const TYPE_LABELS = {
   channelDelete: 'удаление каналов',
   roleDelete: 'удаление ролей',
+  roleRemove: 'снятие ролей с участников',
   ban: 'баны',
   kick: 'кики',
   bulkDelete: 'массовое удаление сообщений'
@@ -67,6 +69,7 @@ function normalizeConfig(input) {
     thresholds: {
       channelDelete: clamp(thresholds.channelDelete, 2, 100, DEFAULT_CONFIG.thresholds.channelDelete),
       roleDelete: clamp(thresholds.roleDelete, 2, 100, DEFAULT_CONFIG.thresholds.roleDelete),
+      roleRemove: clamp(thresholds.roleRemove, 2, 100, DEFAULT_CONFIG.thresholds.roleRemove),
       ban: clamp(thresholds.ban, 2, 100, DEFAULT_CONFIG.thresholds.ban),
       kick: clamp(thresholds.kick, 2, 100, DEFAULT_CONFIG.thresholds.kick),
       bulkDelete: clamp(thresholds.bulkDelete, 2, 100, DEFAULT_CONFIG.thresholds.bulkDelete)

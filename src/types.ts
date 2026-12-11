@@ -233,6 +233,7 @@ export type AntiLeakConfig = {
   thresholds: {
     channelDelete: number
     roleDelete: number
+    roleRemove: number
     ban: number
     kick: number
     bulkDelete: number

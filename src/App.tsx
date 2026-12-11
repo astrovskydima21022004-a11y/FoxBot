@@ -701,6 +701,7 @@ function Logs({ state }: { state: BotState }) {
             {([
               ['channelDelete', 'Удаление каналов'],
               ['roleDelete', 'Удаление ролей'],
+              ['roleRemove', 'Снятие ролей'],
               ['ban', 'Баны'],
               ['kick', 'Кики'],
               ['bulkDelete', 'Масс. удаления'],

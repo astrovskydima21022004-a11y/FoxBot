@@ -1065,6 +1065,11 @@ async function startBot(token, onState) {
         ? await auditAuthor(newMember.guild, AuditLogEvent.MemberRoleUpdate, newMember.id)
         : null
       const actorSuffix = roleActor ? ` · изменил: ${roleActor.name}` : ''
+      if (roleActor && removed.length) {
+        for (let index = 0; index < removed.length; index += 1) {
+          void securityWatch('roleRemove', newMember.guild, roleActor)
+        }
+      }
       for (const roleId of added) {
         const role = newMember.guild?.roles?.cache?.get(roleId)
         log('info', 'role', `${user} получил роль «${role?.name || roleId}»${actorSuffix}`, {
