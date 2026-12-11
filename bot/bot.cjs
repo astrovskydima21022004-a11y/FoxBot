@@ -70,6 +70,33 @@ function normalizeQuestions(input) {
   return result
 }
 
+const DEFAULT_APPROVE_DM = {
+  enabled: true,
+  mode: 'text',
+  title: 'Заявка одобрена',
+  color: '#35c26b',
+  text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!'
+}
+
+function normalizeHexColor(value, fallback = 0x35c26b) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(value || ''))
+  return match ? parseInt(match[1], 16) : fallback
+}
+
+function normalizeApproveDm(input) {
+  const raw = input && typeof input === 'object' ? input : {}
+  const color = String(raw.color || DEFAULT_APPROVE_DM.color).trim()
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_APPROVE_DM.enabled,
+    mode: raw.mode === 'embed' ? 'embed' : 'text',
+    title: String(raw.title ?? DEFAULT_APPROVE_DM.title).slice(0, 256),
+    color: /^#?[0-9a-f]{6}$/i.test(color)
+      ? (color.startsWith('#') ? color : `#${color}`).toLowerCase()
+      : DEFAULT_APPROVE_DM.color,
+    text: String(raw.text ?? DEFAULT_APPROVE_DM.text).slice(0, 4000)
+  }
+}
+
 const DEFAULT_APPLICATION_CONFIG = {
   applyChannelId: '1568994119899152485',
   reviewChannelId: '1568993198603243761',
@@ -421,6 +448,7 @@ function defaultConfigFor(guild) {
     applyChannelId: preset?.applyChannelId || '',
     reviewChannelId: preset?.reviewChannelId || '',
     approveRoleIds: preset ? [...preset.approveRoleIds] : [],
+    approveDm: normalizeApproveDm(null),
     questions: defaultQuestions()
   }
   if (!config.applyChannelId) {
@@ -447,6 +475,11 @@ function getConfig(guild) {
 
   if (!Array.isArray(config.questions) || !config.questions.length) {
     config.questions = defaultQuestions()
+    changed = true
+  }
+
+  if (!config.approveDm || typeof config.approveDm !== 'object') {
+    config.approveDm = normalizeApproveDm(null)
     changed = true
   }
 
@@ -1688,6 +1721,9 @@ async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') 
         log('warn', 'application', 'Нет права «Управлять никнеймами» — ник не изменён', { guildId: guild.id })
       }
     }
+
+    const dm = normalizeApproveDm(config.approveDm)
+    await sendApprovalDM(guild, member, application, cleanNick, dm)
   }
 
   application.status = approve ? 'approved' : 'rejected'
@@ -1794,10 +1830,66 @@ async function saveApplicationConfig(input) {
   }
 
   const store = getStore()
-  store.configs[guild.id] = { applyChannelId, reviewChannelId, approveRoleIds: validRoleIds, questions }
+  store.configs[guild.id] = {
+    applyChannelId,
+    reviewChannelId,
+    approveRoleIds: validRoleIds,
+    approveDm: normalizeApproveDm(input?.approveDm),
+    questions
+  }
   saveStore()
   push()
   return { ok: true }
+}
+
+function fillDmPlaceholders(text, { nick, guild }) {
+  const name = String(nick || '').trim()
+  return String(text || '')
+    .replace(/\{фио\}/gi, name)
+    .replace(/\{ник(?:нейм)?\}/gi, name)
+    .replace(/\{сервер\}/gi, guild?.name || '')
+}
+
+function splitDmText(text, size = 1900) {
+  const value = String(text || '').trim() || 'Анкета одобрена.'
+  const chunks = []
+  let rest = value
+  while (rest.length > size) {
+    let cut = rest.lastIndexOf('\n', size)
+    if (cut < size * 0.5) cut = size
+    chunks.push(rest.slice(0, cut))
+    rest = rest.slice(cut).replace(/^\n/, '')
+  }
+  chunks.push(rest)
+  return chunks
+}
+
+async function sendApprovalDM(guild, member, application, nick, dm) {
+  if (!dm?.enabled) return
+  const user = member?.user
+  if (!user) return
+  const text = fillDmPlaceholders(dm.text, { nick, guild })
+  try {
+    if (dm.mode === 'embed') {
+      const embed = new EmbedBuilder()
+        .setColor(normalizeHexColor(dm.color))
+        .setDescription(text || 'Анкета одобрена.')
+      if (dm.title) embed.setTitle(dm.title)
+      await user.send({ embeds: [embed] })
+    } else {
+      for (const chunk of splitDmText(text)) {
+        await user.send(chunk)
+      }
+    }
+    log('info', 'application', `Отправлено ЛС: ${application.username || application.userId}`, {
+      guildId: guild.id,
+      memberId: member.id
+    })
+  } catch (error) {
+    log('warn', 'application', `Не удалось отправить ЛС ${application.username || application.userId} — ${friendly(error?.message || error)}`, {
+      guildId: guild.id
+    })
+  }
 }
 
 async function publishApplicationPanel() {

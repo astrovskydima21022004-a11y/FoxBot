@@ -69,10 +69,19 @@ export type Application = {
   reviewMessageId?: string | null
 }
 
+export type ApplicationApproveDm = {
+  enabled: boolean
+  mode: 'text' | 'embed'
+  title: string
+  color: string
+  text: string
+}
+
 export type ApplicationConfig = {
   applyChannelId: string
   reviewChannelId: string
   approveRoleIds: string[]
+  approveDm: ApplicationApproveDm
   questions: ApplicationQuestion[]
 }
 

@@ -1,24 +1,53 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bold,
   Check,
   ChevronRight,
   ClipboardList,
   Clock,
+  Code2,
+  EyeOff,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
   Loader2,
   Plus,
+  Quote,
   RefreshCw,
   Send,
   Settings2,
   ShieldAlert,
+  Strikethrough,
   Trash2,
+  Underline,
   UserCheck,
   X,
 } from 'lucide-react'
-import { bridge, type Application, type ApplicationConfig, type ApplicationQuestion, type BotState, type GuildData } from '../types'
+import {
+  bridge,
+  type Application,
+  type ApplicationApproveDm,
+  type ApplicationConfig,
+  type ApplicationQuestion,
+  type BotState,
+  type GuildData,
+} from '../types'
 import Select from '../components/Select'
+
+const DEFAULT_APPROVE_DM: ApplicationApproveDm = {
+  enabled: true,
+  mode: 'text',
+  title: 'Заявка одобрена',
+  color: '#35c26b',
+  text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!',
+}
+
+const DM_TOOL_CLASS =
+  'grid size-7 place-items-center rounded-[7px] border border-white/[0.08] bg-white/[0.02] text-white/55 transition-colors hover:border-white/20 hover:text-white/85'
 
 function fmtDate(value?: string | null) {
   if (!value) return '—'
@@ -189,6 +218,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
     applyChannelId: '',
     reviewChannelId: '',
     approveRoleIds: [],
+    approveDm: DEFAULT_APPROVE_DM,
     questions: [],
   })
   const [busy, setBusy] = useState('')
@@ -202,6 +232,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
       applyChannelId: config.applyChannelId || '',
       reviewChannelId: config.reviewChannelId || '',
       approveRoleIds: [...(config.approveRoleIds || [])],
+      approveDm: { ...DEFAULT_APPROVE_DM, ...(config.approveDm || {}) },
       questions: (config.questions || []).map(question => ({ ...question })),
     })
   }, [configKey])
@@ -256,6 +287,89 @@ export default function Applications({ state, guild }: { state: BotState; guild:
       return
     }
     setNotice({ kind: 'ok', text: 'Настройки сохранены.' })
+  }
+
+  const dmAreaRef = useRef<HTMLTextAreaElement>(null)
+
+  function dmSetText(value: string) {
+    setDraft(current => ({ ...current, approveDm: { ...current.approveDm, text: value } }))
+    setNotice(null)
+  }
+
+  function dmApply(before: string, after = before, placeholder = 'текст') {
+    const area = dmAreaRef.current
+    if (!area) return
+    const value = draft.approveDm.text
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const selected = value.slice(start, end) || placeholder
+    dmSetText(value.slice(0, start) + before + selected + after + value.slice(end))
+    requestAnimationFrame(() => {
+      area.focus()
+      area.setSelectionRange(start + before.length, start + before.length + selected.length)
+    })
+  }
+
+  function dmToggle(before: string, after = before) {
+    const area = dmAreaRef.current
+    if (!area) return
+    const value = draft.approveDm.text
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const selected = value.slice(start, end)
+    if (!selected) {
+      dmApply(before, after, 'текст')
+      return
+    }
+    const outerBefore = value.slice(Math.max(0, start - before.length), start)
+    const outerAfter = value.slice(end, end + after.length)
+    if (outerBefore === before && outerAfter === after) {
+      dmSetText(value.slice(0, start - before.length) + selected + value.slice(end + after.length))
+      requestAnimationFrame(() => {
+        area.focus()
+        area.setSelectionRange(start - before.length, end - before.length)
+      })
+      return
+    }
+    if (selected.length >= before.length + after.length && selected.startsWith(before) && selected.endsWith(after)) {
+      const inner = selected.slice(before.length, selected.length - after.length)
+      dmSetText(value.slice(0, start) + inner + value.slice(end))
+      requestAnimationFrame(() => {
+        area.focus()
+        area.setSelectionRange(start, start + inner.length)
+      })
+      return
+    }
+    dmApply(before, after, 'текст')
+  }
+
+  function dmLinePrefix(prefix: string) {
+    const area = dmAreaRef.current
+    if (!area) return
+    const value = draft.approveDm.text
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1
+    const lineEndIdx = value.indexOf('\n', end)
+    const lineEnd = lineEndIdx === -1 ? value.length : lineEndIdx
+    const lines = value.slice(lineStart, lineEnd).split('\n')
+    const meaningful = lines.filter(line => line.trim() !== '')
+    const allHave = meaningful.length > 0 && meaningful.every(line => line.trimStart().startsWith(prefix))
+    const updated = lines
+      .map(line => {
+        if (line.trim() === '') return line
+        if (allHave) {
+          const idx = line.indexOf(prefix)
+          return line.slice(0, idx) + line.slice(idx + prefix.length)
+        }
+        return line.trimStart().startsWith(prefix) ? line : prefix + line
+      })
+      .join('\n')
+    dmSetText(value.slice(0, lineStart) + updated + value.slice(lineEnd))
+    requestAnimationFrame(() => {
+      area.focus()
+      area.setSelectionRange(lineStart, lineStart + updated.length)
+    })
   }
 
   const publishPanel = async () => {
@@ -475,6 +589,153 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                 )
               })}
             </div>
+          </div>
+
+          <div className="mt-3 rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">ЛС после одобрения</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft(current => ({
+                    ...current,
+                    approveDm: { ...current.approveDm, enabled: !current.approveDm.enabled }
+                  }))
+                }
+                className={`rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                  draft.approveDm.enabled
+                    ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/80'
+                    : 'border-white/[0.08] text-white/35'
+                }`}
+              >
+                {draft.approveDm.enabled ? 'отправляется' : 'выключено'}
+              </button>
+              <div className="ml-auto flex items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.02] p-0.5">
+                {(['embed', 'text'] as const).map(item => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() =>
+                      setDraft(current => ({
+                        ...current,
+                        approveDm: { ...current.approveDm, mode: item }
+                      }))
+                    }
+                    className={`rounded-[7px] px-2 py-1 text-[9px] font-semibold ${
+                      draft.approveDm.mode === item
+                        ? 'bg-[color:var(--fox-accent)]/15 text-white/90'
+                        : 'text-white/40 hover:text-white/70'
+                    }`}
+                  >
+                    {item === 'embed' ? 'Красивое' : 'Обычное'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {draft.approveDm.enabled && (
+              <>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  <button type="button" title="Жирный" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('**')} className={DM_TOOL_CLASS}>
+                    <Bold className="size-3.5" />
+                  </button>
+                  <button type="button" title="Курсив" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('*')} className={DM_TOOL_CLASS}>
+                    <Italic className="size-3.5" />
+                  </button>
+                  <button type="button" title="Подчёркнутый" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('__')} className={DM_TOOL_CLASS}>
+                    <Underline className="size-3.5" />
+                  </button>
+                  <button type="button" title="Зачёркнутый" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('~~')} className={DM_TOOL_CLASS}>
+                    <Strikethrough className="size-3.5" />
+                  </button>
+                  <button type="button" title="Спойлер" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('||')} className={DM_TOOL_CLASS}>
+                    <EyeOff className="size-3.5" />
+                  </button>
+                  <span className="mx-0.5 w-px self-stretch bg-white/10" />
+                  <button type="button" title="Цитата" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('> ')} className={DM_TOOL_CLASS}>
+                    <Quote className="size-3.5" />
+                  </button>
+                  <button type="button" title="Список" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('- ')} className={DM_TOOL_CLASS}>
+                    <List className="size-3.5" />
+                  </button>
+                  <button type="button" title="Нумерованный список" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('1. ')} className={DM_TOOL_CLASS}>
+                    <ListOrdered className="size-3.5" />
+                  </button>
+                  <span className="mx-0.5 w-px self-stretch bg-white/10" />
+                  <button type="button" title="Моноширинный" onMouseDown={event => event.preventDefault()} onClick={() => dmToggle('`')} className={DM_TOOL_CLASS}>
+                    <Code2 className="size-3.5" />
+                  </button>
+                  <button type="button" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => dmApply('[', '](https://)', 'текст ссылки')} className={DM_TOOL_CLASS}>
+                    <Link2 className="size-3.5" />
+                  </button>
+                </div>
+
+                {draft.approveDm.mode === 'embed' && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      value={draft.approveDm.title}
+                      onChange={event =>
+                        setDraft(current => ({
+                          ...current,
+                          approveDm: { ...current.approveDm, title: event.target.value }
+                        }))
+                      }
+                      placeholder="Заголовок сообщения"
+                      maxLength={256}
+                      className="fox-input h-8 flex-1 px-2.5 text-[11px]"
+                    />
+                    <input
+                      type="color"
+                      value={draft.approveDm.color}
+                      onChange={event =>
+                        setDraft(current => ({
+                          ...current,
+                          approveDm: { ...current.approveDm, color: event.target.value }
+                        }))
+                      }
+                      className="h-8 w-10 cursor-pointer rounded-[7px] border border-white/[0.08] bg-transparent"
+                      title="Цвет полосы"
+                    />
+                  </div>
+                )}
+
+                <div className="relative mt-2">
+                  <textarea
+                    ref={dmAreaRef}
+                    value={draft.approveDm.text}
+                    onChange={event =>
+                      setDraft(current => ({
+                        ...current,
+                        approveDm: { ...current.approveDm, text: event.target.value }
+                      }))
+                    }
+                    onKeyDown={event => {
+                      if (!(event.ctrlKey || event.metaKey)) return
+                      const key = event.key.toLowerCase()
+                      if (key === 'b') {
+                        event.preventDefault()
+                        dmToggle('**')
+                      } else if (key === 'i') {
+                        event.preventDefault()
+                        dmToggle('*')
+                      } else if (key === 'u') {
+                        event.preventDefault()
+                        dmToggle('__')
+                      }
+                    }}
+                    maxLength={4000}
+                    placeholder="Текст, который получит кандидат в ЛС…"
+                    className="fox-input min-h-[150px] w-full resize-y rounded-[11px] px-3 py-2.5 text-[11px] leading-relaxed"
+                  />
+                  <div className="pointer-events-none absolute right-2 bottom-2 font-mono text-[9px] text-white/25">
+                    {draft.approveDm.text.length} / 4000
+                  </div>
+                </div>
+                <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">
+                  Подстановки: {'{фио}'} — ФИО или ник из анкеты, {'{ник}'}, {'{сервер}'} — название сервера.
+                </div>
+              </>
+            )}
           </div>
 
           <div className="mt-3">
