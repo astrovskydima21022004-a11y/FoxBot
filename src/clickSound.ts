@@ -52,8 +52,54 @@ function playClick() {
   ping.stop(now + 0.045)
 }
 
-export function installClickSound() {
-  if (installed) return
+function playTab() {
+  const ctx = getContext()
+  const now = ctx.currentTime
+
+  const swoosh = ctx.createBufferSource()
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.18), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length
+    data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) * 0.6
+  }
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.linearRampToValueAtTime(0.05, now + 0.03)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.setValueAtTime(600, now)
+  filter.frequency.exponentialRampToValueAtTime(2400, now + 0.16)
+  filter.Q.value = 1.2
+
+  swoosh.connect(filter)
+  filter.connect(gain)
+  gain.connect(ctx.destination)
+  swoosh.start(now)
+  swoosh.stop(now + 0.18)
+
+  const tone = ctx.createOscillator()
+  const toneGain = ctx.createGain()
+  tone.type = 'sine'
+  tone.frequency.setValueAtTime(520, now)
+  tone.frequency.exponentialRampToValueAtTime(880, now + 0.12)
+  toneGain.gain.setValueAtTime(0.0001, now)
+  toneGain.gain.exponentialRampToValueAtTime(0.022, now + 0.015)
+  toneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14)
+  tone.connect(toneGain)
+  toneGain.connect(ctx.destination)
+  tone.start(now)
+  tone.stop(now + 0.14)
+}
+
+export function playTabSound() {
+  try {
+    playTab()
+  } catch {}
+}
+
+export function installClickSound() {  if (installed) return
   installed = true
 
   document.addEventListener(

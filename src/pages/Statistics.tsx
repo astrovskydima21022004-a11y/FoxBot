@@ -251,7 +251,7 @@ export default function Statistics({ guild }: { guild: GuildData }) {
               Пока нет данных за этот период. Статистика начнёт собираться после запуска бота с новой версией.
             </div>
           ) : (
-            <div className="mt-3 flex flex-col gap-1">
+            <div className="fox-stagger mt-3 flex flex-col gap-1">
               {top.map((user, index) => {
                 const avatar = avatarOf(user.userId)
                 const isSelected = profile?.userId === user.userId

@@ -506,7 +506,7 @@ export default function Hires({ guild }: { guild: GuildData }) {
               Пока нет приёмов за этот период.
             </div>
           ) : (
-            <div className="mt-2.5 flex flex-col gap-1">
+            <div className="fox-stagger mt-2.5 flex flex-col gap-1">
               {top.map((row: HireStat, index) => {
                 const member = memberMap.get(row.userId)
                 const width = Math.max(4, Math.round((row[period] / Math.max(1, maxValue)) * 100))
@@ -551,7 +551,7 @@ export default function Hires({ guild }: { guild: GuildData }) {
             <div className="flex items-center gap-1.5 text-[8px] font-semibold tracking-[0.16em] text-white/30 uppercase">
               <ClipboardCheck className="size-3" /> Последние приёмы
             </div>
-            <div className="mt-1.5 flex max-h-[200px] flex-col gap-1 overflow-y-auto pr-1">
+            <div className="fox-stagger mt-1.5 flex max-h-[200px] flex-col gap-1 overflow-y-auto pr-1">
               {(data?.entries ?? []).slice(0, 12).map(entry => (
                 <div
                   key={entry.id}

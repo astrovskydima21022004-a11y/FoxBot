@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bot,
@@ -37,6 +37,7 @@ import Reports from './pages/Reports'
 import Announcements from './pages/Announcements'
 import Statistics from './pages/Statistics'
 import Hires from './pages/Hires'
+import { playTabSound } from './clickSound'
 
 type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'hires' | 'logs'
 
@@ -1161,7 +1162,7 @@ function MemberRoles({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="fox-fade w-full max-w-[520px] overflow-hidden rounded-[18px] border border-[color:var(--fox-line)] bg-[color:var(--fox-panel)] shadow-2xl"
+        className="fox-pop w-full max-w-[520px] overflow-hidden rounded-[18px] border border-[color:var(--fox-line)] bg-[color:var(--fox-panel)] shadow-2xl"
         onClick={event => event.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
@@ -1230,6 +1231,13 @@ export default function App() {
   const [state, setState] = useState<BotState>(EMPTY_STATE)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>('overview')
+  const prevTab = useRef<Tab>(tab)
+  useEffect(() => {
+    if (prevTab.current !== tab) {
+      prevTab.current = tab
+      playTabSound()
+    }
+  }, [tab])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
 

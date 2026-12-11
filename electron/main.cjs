@@ -37,8 +37,8 @@ let remoteTimer = null
 
 function createSplash() {
   splashWindow = new BrowserWindow({
-    width: 340,
-    height: 216,
+    width: 480,
+    height: 330,
     frame: false,
     resizable: false,
     movable: true,
@@ -48,21 +48,34 @@ function createSplash() {
     backgroundColor: '#0b0a10',
     webPreferences: { contextIsolation: true, nodeIntegration: false }
   })
+  const logoPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.png')
+    : path.join(__dirname, '..', 'build', 'icon.png')
+  let logoData = ''
+  try {
+    logoData = fs.readFileSync(logoPath).toString('base64')
+  } catch {}
+  const logoTag = logoData
+    ? `<img class="logo" src="data:image/png;base64,${logoData}" alt="FoxBot" />`
+    : `<div class="logo-fallback">F</div>`
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:#0b0a10;color:#e9e6ef;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
-.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:radial-gradient(120% 120% at 50% 0%,rgba(255,48,82,.18),transparent 62%),#0b0a10}
-.logo{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#ff3052,#ff7a9c);box-shadow:0 12px 34px rgba(255,48,82,.38);font-weight:800;font-size:26px;color:#fff;animation:pop .55s cubic-bezier(.2,.9,.2,1) both}
-.name{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;opacity:.92}
-.sub{font-size:10.5px;color:rgba(255,255,255,.42);letter-spacing:.04em}
-.bar{width:182px;height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
-.bar:after{content:'';position:absolute;inset:0;width:40%;border-radius:99px;background:linear-gradient(90deg,#ff3052,#ff9ab0);animation:run 1.15s cubic-bezier(.4,0,.2,1) infinite}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;border:1px solid rgba(255,255,255,.08);border-radius:20px;background:radial-gradient(130% 120% at 50% 0%,rgba(255,48,82,.22),transparent 62%),#0b0a10;position:relative}
+.wrap:before{content:'';position:absolute;inset:0;border-radius:20px;background:linear-gradient(160deg,rgba(255,255,255,.05),transparent 40%);pointer-events:none}
+.logo{width:112px;height:112px;border-radius:26px;object-fit:cover;box-shadow:0 24px 60px rgba(255,48,82,.35),0 0 0 1px rgba(255,255,255,.08);animation:pop .65s cubic-bezier(.2,.9,.2,1) both}
+.logo-fallback{width:112px;height:112px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(145deg,#ff3052,#ff7a9c);box-shadow:0 24px 60px rgba(255,48,82,.38);font-weight:800;font-size:52px;color:#fff;animation:pop .65s cubic-bezier(.2,.9,.2,1) both}
+.name{font-size:19px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#fff;opacity:.95}
+.sub{font-size:11px;color:rgba(255,255,255,.4);letter-spacing:.06em}
+.bar{width:240px;height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.bar:after{content:'';position:absolute;inset:0;width:42%;border-radius:99px;background:linear-gradient(90deg,#ff3052,#ff9ab0);animation:run 1.2s cubic-bezier(.4,0,.2,1) infinite}
 @keyframes run{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
 @keyframes pop{from{transform:scale(.72);opacity:0}to{transform:scale(1);opacity:1}}
 </style></head>
 <body><div class="wrap">
-<div class="logo">F</div>
+${logoTag}
 <div class="name">FoxBot</div>
+<div class="sub">Discord-панель управления</div>
 <div class="bar"></div>
 <div class="sub">Запускаю приложение…</div>
 </div></body></html>`
