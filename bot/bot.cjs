@@ -2449,20 +2449,40 @@ async function handleDepartmentSubmit(interaction) {
     }
   }
 
+  const role = findDepartmentRole(guild, dept)
+
   let thread = null
   try {
     thread = await threadsChannel.threads.create({
       name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
       autoArchiveDuration: 1440,
-      type: ChannelType.PublicThread,
+      type: ChannelType.PrivateThread,
+      invitable: false,
       reason: 'Заявка в отдел'
     })
+    await thread.members.add(interaction.user.id).catch(() => {})
+    if (role) {
+      const withRole = guild.members.cache
+        .filter(member => member.roles?.cache?.has(role.id))
+        .first(20)
+      for (const member of withRole || []) {
+        await thread.members.add(member.id).catch(() => {})
+      }
+    }
     await removeThreadSystemMessage(threadsChannel)
   } catch {
-    thread = null
+    try {
+      thread = await threadsChannel.threads.create({
+        name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
+        autoArchiveDuration: 1440,
+        type: ChannelType.PublicThread,
+        reason: 'Заявка в отдел'
+      })
+      await removeThreadSystemMessage(threadsChannel)
+    } catch {
+      thread = null
+    }
   }
-
-  const role = findDepartmentRole(guild, dept)
   const payload = {
     embeds: [embed],
     allowedMentions: role ? { parse: [], roles: [role.id] } : { parse: [] }
