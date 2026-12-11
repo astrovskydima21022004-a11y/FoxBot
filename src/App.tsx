@@ -17,6 +17,7 @@ import {
   ScrollText,
   Send,
   Server,
+  ShieldAlert,
   ShieldCheck,
   Square,
   Users,
@@ -33,7 +34,7 @@ import {
   ClipboardCheck,
   TrendingUp,
 } from 'lucide-react'
-import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
+import { bridge, EMPTY_STATE, type AntiLeakConfig, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
 import Announcements from './pages/Announcements'
@@ -538,10 +539,48 @@ function NoGuild() {
 }
 
 function Logs({ state }: { state: BotState }) {
+  const api = bridge()
   const logs = state.logs ?? []
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState('all')
   const [level, setLevel] = useState<'all' | 'info' | 'warn' | 'error'>('all')
+  const [securityDraft, setSecurityDraft] = useState<AntiLeakConfig | null>(null)
+  const [securityBusy, setSecurityBusy] = useState(false)
+  const [securityNote, setSecurityNote] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    if (!api) return () => { alive = false }
+    api
+      .getAntiLeak()
+      .then(result => {
+        if (!alive || !result?.ok || !result.config) return
+        setSecurityDraft(result.config)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [api])
+
+  async function saveSecurity() {
+    if (!api || !securityDraft) return
+    setSecurityBusy(true)
+    setSecurityNote('')
+    try {
+      const result = await api.saveAntiLeak(securityDraft)
+      if (!result?.ok || !result.config) {
+        setSecurityNote(result?.error || 'Не удалось сохранить')
+        return
+      }
+      setSecurityDraft(result.config)
+      setSecurityNote('Сохранено')
+    } catch (caught) {
+      setSecurityNote(String((caught as Error)?.message || caught))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
 
   const levelMeta: Record<string, { label: string; cls: string; dot: string }> = {
     info: { label: 'Информация', cls: 'border-sky-400/25 bg-sky-400/10 text-sky-300', dot: 'bg-sky-400' },
@@ -558,6 +597,7 @@ function Logs({ state }: { state: BotState }) {
     member: { label: 'Участники', icon: Users, tint: 'text-emerald-300/90' },
     role: { label: 'Роли', icon: ShieldCheck, tint: 'text-rose-300/90' },
     ban: { label: 'Баны', icon: Ban, tint: 'text-red-300/90' },
+    security: { label: 'Безопасность', icon: ShieldAlert, tint: 'text-rose-300/90' },
     application: { label: 'Анкеты', icon: ClipboardList, tint: 'text-cyan-300/90' },
     report: { label: 'Отчёты', icon: FileText, tint: 'text-orange-300/90' },
     interaction: { label: 'Действия', icon: Bot, tint: 'text-indigo-300/90' },
@@ -606,6 +646,125 @@ function Logs({ state }: { state: BotState }) {
         </div>
         <span className="text-[9px] text-white/30">{filtered.length} / {logs.length}</span>
       </div>
+
+      {securityDraft && (
+        <div className="mt-3 rounded-[11px] border border-rose-400/15 bg-rose-400/[0.03] p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <ShieldAlert className="size-3.5 text-rose-300/80" />
+            <span className="text-[10px] font-bold">Антислив</span>
+            <span className="text-[8.5px] text-white/30">серия удалений/банов/киков за окно</span>
+            <button
+              type="button"
+              onClick={() => setSecurityDraft({ ...securityDraft, enabled: !securityDraft.enabled })}
+              className={`ml-auto rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                securityDraft.enabled
+                  ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/80'
+                  : 'border-white/[0.08] text-white/35'
+              }`}
+            >
+              {securityDraft.enabled ? 'включён' : 'выключен'}
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <label className="flex flex-col gap-1 text-[8px] text-white/35">
+              Окно, мин
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={Math.round(securityDraft.windowSec / 60)}
+                onChange={event =>
+                  setSecurityDraft({
+                    ...securityDraft,
+                    windowSec: Math.max(1, Number(event.target.value) || 1) * 60
+                  })
+                }
+                className="fox-input h-7 w-full font-mono text-[10px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[8px] text-white/35">
+              Кулдаун, мин
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                value={Math.round(securityDraft.cooldownSec / 60)}
+                onChange={event =>
+                  setSecurityDraft({
+                    ...securityDraft,
+                    cooldownSec: Math.max(1, Number(event.target.value) || 1) * 60
+                  })
+                }
+                className="fox-input h-7 w-full font-mono text-[10px]"
+              />
+            </label>
+            {([
+              ['channelDelete', 'Удаление каналов'],
+              ['roleDelete', 'Удаление ролей'],
+              ['ban', 'Баны'],
+              ['kick', 'Кики'],
+              ['bulkDelete', 'Масс. удаления'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="flex flex-col gap-1 text-[8px] text-white/35">
+                {label}
+                <input
+                  type="number"
+                  min={2}
+                  max={100}
+                  value={securityDraft.thresholds[key]}
+                  onChange={event =>
+                    setSecurityDraft({
+                      ...securityDraft,
+                      thresholds: {
+                        ...securityDraft.thresholds,
+                        [key]: Math.max(2, Number(event.target.value) || 2)
+                      }
+                    })
+                  }
+                  className="fox-input h-7 w-full font-mono text-[10px]"
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSecurityDraft({ ...securityDraft, stripRoles: !securityDraft.stripRoles })}
+              className={`rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                securityDraft.stripRoles
+                  ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/80'
+                  : 'border-white/[0.08] text-white/35'
+              }`}
+            >
+              Снимать роли
+            </button>
+            <button
+              type="button"
+              onClick={() => setSecurityDraft({ ...securityDraft, kick: !securityDraft.kick })}
+              className={`rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                securityDraft.kick
+                  ? 'border-rose-400/30 bg-rose-400/10 text-rose-200/80'
+                  : 'border-white/[0.08] text-white/35'
+              }`}
+            >
+              Кикать
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveSecurity()}
+              disabled={securityBusy}
+              className="fox-btn fox-btn-primary ml-auto disabled:opacity-50"
+            >
+              {securityBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+              Сохранить
+            </button>
+            {securityNote && <span className="text-[8.5px] text-white/40">{securityNote}</span>}
+          </div>
+          <div className="mt-2 text-[8px] leading-relaxed text-white/25">
+            Владелец сервера и боты не учитываются. Порог — сколько действий одного человека за окно достаточно для реакции.
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">
@@ -1290,6 +1449,12 @@ export default function App() {
       ? 'Проверьте токен и интенты в Developer Portal'
       : activeMeta.hint
 
+  async function dismissWarnings() {
+    await api?.clearAntiLeakWarnings()
+    const next = await api?.status()
+    if (next) setState(next)
+  }
+
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <TitleBar state={state} />
@@ -1300,6 +1465,28 @@ export default function App() {
           <main className="relative min-h-0 flex-1 overflow-y-auto">
             <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(760px_260px_at_28%_-30%,rgba(255,48,82,0.10),transparent_72%)]" />
             <div className="relative mx-auto w-full max-w-[1160px] px-6 py-5">
+              {state.warnings && state.warnings.length > 0 && (
+                <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-rose-400/30 bg-rose-500/[0.08] px-3 py-2.5 text-[9.5px] text-rose-100/85">
+                  <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold">Антислив: {state.warnings[0].actorName}</div>
+                    <div className="mt-0.5 text-rose-200/70">
+                      {state.warnings[0].typeLabel} — {state.warnings[0].count} за{' '}
+                      {Math.round(state.warnings[0].windowSec / 60)} мин.
+                      {state.warnings[0].stripRoles ? ' Роли сняты.' : ''}
+                      {state.warnings[0].kick ? ' Пользователь кикнут.' : ''}
+                      {state.warnings.length > 1 ? ` Ещё предупреждений: ${state.warnings.length - 1}.` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void dismissWarnings()}
+                    className="fox-btn fox-btn-ghost shrink-0"
+                  >
+                    Понятно
+                  </button>
+                </div>
+              )}
               {notice && (
                 <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2.5 text-[9.5px] text-amber-200/70">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {notice}

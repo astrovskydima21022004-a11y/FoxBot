@@ -101,6 +101,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getPromotions())
       }
 
+      if (req.method === 'GET' && pathname === '/api/antileak') {
+        return sendJson(res, 200, bot.getAntiLeak())
+      }
+
       const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)
       if (req.method === 'GET' && promoShot) {
         return sendJson(res, 200, bot.getPromotionScreenshot(decodeURIComponent(promoShot[1])))
@@ -194,6 +198,14 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
           200,
           normalizeResult(bot.decidePromotion(decodeURIComponent(promoDecision[1]), body.decision))
         )
+      }
+
+      if (req.method === 'POST' && pathname === '/api/antileak/config') {
+        return sendJson(res, 200, normalizeResult(bot.saveAntiLeak(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/antileak/clear') {
+        return sendJson(res, 200, normalizeResult(bot.clearAntiLeakWarnings()))
       }
 
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)

@@ -208,6 +208,45 @@ export type PromotionScreenshotPayload = {
   error?: string
 }
 
+export type AntiLeakWarning = {
+  id: string
+  guildId: string
+  actorId: string
+  actorName: string
+  type: string
+  typeLabel: string
+  count: number
+  windowSec: number
+  stripRoles: boolean
+  kick: boolean
+  at: string
+  seen: boolean
+}
+
+export type AntiLeakConfig = {
+  enabled: boolean
+  windowSec: number
+  cooldownSec: number
+  stripRoles: boolean
+  kick: boolean
+  thresholds: {
+    channelDelete: number
+    roleDelete: number
+    ban: number
+    kick: number
+    bulkDelete: number
+  }
+  whitelistUserIds: string[]
+  whitelistRoleIds: string[]
+}
+
+export type AntiLeakPayload = {
+  ok: boolean
+  config?: AntiLeakConfig
+  warnings?: AntiLeakWarning[]
+  error?: string
+}
+
 export type PromotionsPayload = {
   ok: boolean
   error?: string
@@ -261,6 +300,7 @@ export type BotState = {
   applications?: Application[]
   applicationConfig?: ApplicationConfig | null
   reports?: EventReport[]
+  warnings?: AntiLeakWarning[]
   logs?: LogEntry[]
 }
 
@@ -327,6 +367,9 @@ export type FoxBridge = {
   getPromotionScreenshot: (id: string) => Promise<PromotionScreenshotPayload>
   decidePromotion: (id: string, decision: 'approved' | 'rejected') => Promise<ActionResult & { entry?: PromotionEntry }>
   publishPromotionPanel: () => Promise<ActionResult & { channelId?: string }>
+  getAntiLeak: () => Promise<AntiLeakPayload>
+  saveAntiLeak: (config: Partial<AntiLeakConfig>) => Promise<AntiLeakPayload>
+  clearAntiLeakWarnings: () => Promise<ActionResult>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

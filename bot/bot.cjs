@@ -26,6 +26,7 @@ const stats = require('./stats.cjs')
 const hires = require('./hires.cjs')
 const departments = require('./departments.cjs')
 const promotions = require('./promotions.cjs')
+const antileak = require('./antileak.cjs')
 
 let client = null
 let emit = () => {}
@@ -497,6 +498,62 @@ async function auditAuthor(guild, type, targetId, extraCheck) {
   }
 }
 
+async function securityWatch(type, guild, actor) {
+  if (!guild || !actor?.id) return
+  const config = antileak.getConfig()
+  if (!config.enabled) return
+  if (guild.ownerId && String(actor.id) === String(guild.ownerId)) return
+  if (config.whitelistUserIds.includes(String(actor.id))) return
+  const member = guild.members.cache.get(actor.id)
+  if (member) {
+    if (member.user?.bot) return
+    for (const role of member.roles.cache.values()) {
+      if (config.whitelistRoleIds.includes(role.id)) return
+    }
+  }
+
+  const result = antileak.record(type, { guildId: guild.id, actorId: actor.id, actorName: actor.name })
+  if (!result?.triggered) return
+  const warning = result.warning
+  log('error', 'security', `Антислив: ${warning.actorName} — ${warning.typeLabel} (${warning.count} за ${Math.round(warning.windowSec / 60)} мин)`, {
+    guildId: guild.id,
+    actorId: warning.actorId,
+    actor: warning.actorName,
+    type: warning.type,
+    count: warning.count
+  })
+
+  const target = member || (await guild.members.fetch(actor.id).catch(() => null))
+  if (!target) {
+    log('warn', 'security', `Антислив: участник ${warning.actorName} не найден — действие не выполнено`, { actorId: warning.actorId })
+    push()
+    return
+  }
+
+  if (warning.stripRoles) {
+    try {
+      const removable = [...target.roles.cache.values()].filter(role => role.id !== guild.id && !role.managed)
+      if (removable.length) {
+        await target.roles.remove(removable, 'Антислив: подозрительная активность')
+        log('warn', 'security', `Антислив: ${warning.actorName} — снято ролей: ${removable.length}`, { actorId: warning.actorId })
+      }
+    } catch (error) {
+      log('error', 'security', `Антислив: не удалось снять роли у ${warning.actorName} — ${friendly(error?.message || error)}`, { actorId: warning.actorId })
+    }
+  }
+
+  if (warning.kick) {
+    try {
+      await target.kick('Антислив: подозрительная активность')
+      log('warn', 'security', `Антислив: ${warning.actorName} кикнут`, { actorId: warning.actorId })
+    } catch (error) {
+      log('error', 'security', `Антислив: не удалось кикнуть ${warning.actorName} — ${friendly(error?.message || error)}`, { actorId: warning.actorId })
+    }
+  }
+
+  push()
+}
+
 function isRunning() {
   return client !== null
 }
@@ -529,6 +586,7 @@ function buildState() {
       applications: [],
       applicationConfig: null,
       reports: [],
+      warnings: antileak.warnings(),
       logs: getLogs()
     }
   }
@@ -622,6 +680,7 @@ function buildState() {
     applications: guild ? applicationsFor(guild.id) : [],
     applicationConfig: guild ? getConfig(guild) : null,
     reports: guild ? reportsFor(guild.id) : [],
+    warnings: antileak.warnings(),
     logs: getLogs()
   }
 }
@@ -638,6 +697,7 @@ async function teardown() {
   hires.flush()
   departments.flush()
   promotions.flush()
+  antileak.flush()
   const old = client
   client = null
   if (old) {
@@ -657,6 +717,7 @@ async function startBot(token, onState) {
     hires.init(getDataDir())
     departments.init(getDataDir())
     promotions.init(getDataDir())
+    antileak.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -759,6 +820,7 @@ async function startBot(token, onState) {
         channelId: messages.first()?.channelId,
         count: messages.size
       })
+      void securityWatch('bulkDelete', first?.guild, actor)
     })
     client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
       const user = newState.member?.user?.tag || oldState.member?.user?.tag || newState.id || '?'
@@ -836,6 +898,7 @@ async function startBot(token, onState) {
         actor: actor?.name,
         actorId: actor?.id
       })
+      void securityWatch('channelDelete', channel.guild, actor)
     })
     client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
       if (!newChannel?.guild || !oldChannel) return
@@ -876,6 +939,7 @@ async function startBot(token, onState) {
           actor: kicker.name,
           actorId: kicker.id
         })
+        void securityWatch('kick', member.guild, kicker)
       } else {
         log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
       }
@@ -939,6 +1003,7 @@ async function startBot(token, onState) {
         actor: actor?.name,
         actorId: actor?.id
       })
+      void securityWatch('roleDelete', role.guild, actor)
     })
     client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
       if (!oldRole || !newRole || oldRole.name === newRole.name) return
@@ -956,6 +1021,7 @@ async function startBot(token, onState) {
         actor: actor?.name,
         actorId: actor?.id
       })
+      void securityWatch('ban', ban.guild, actor)
     })
     client.on(Events.GuildBanRemove, async ban => {
       const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanRemove, ban.user?.id)
@@ -2745,6 +2811,28 @@ function decidePromotion(id, decision) {
   }
 }
 
+function getAntiLeak() {
+  return { ok: true, config: antileak.getConfig(), warnings: antileak.allWarnings().slice(0, 30) }
+}
+
+function saveAntiLeak(config) {
+  try {
+    return { ok: true, config: antileak.saveConfig(config) }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+function clearAntiLeakWarnings() {
+  try {
+    antileak.clearWarnings()
+    push()
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -2936,6 +3024,9 @@ module.exports = {
   getPromotions,
   getPromotionScreenshot,
   decidePromotion,
+  getAntiLeak,
+  saveAntiLeak,
+  clearAntiLeakWarnings,
   getStats,
   isRunning,
   waitReady,

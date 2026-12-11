@@ -26,6 +26,9 @@ const {
   getPromotions,
   getPromotionScreenshot,
   decidePromotion,
+  getAntiLeak,
+  saveAntiLeak,
+  clearAntiLeakWarnings,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -721,6 +724,39 @@ ipcMain.handle('promotions:decide', async (_event, id, decision) => {
     }
   }
   return decidePromotion(id, decision)
+})
+
+ipcMain.handle('antileak:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/antileak', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getAntiLeak()
+})
+
+ipcMain.handle('antileak:config:save', async (_event, config) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/antileak/config', { body: config || {} })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return saveAntiLeak(config)
+})
+
+ipcMain.handle('antileak:clear', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/antileak/clear')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return clearAntiLeakWarnings()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {
