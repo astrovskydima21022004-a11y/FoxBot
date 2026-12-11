@@ -35,6 +35,12 @@ function fmtDate(value: string) {
   return date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  pending: { label: 'в очереди', className: 'border-amber-400/25 bg-amber-400/[0.08] text-amber-200/80' },
+  approved: { label: 'одобрена', className: 'border-emerald-400/25 bg-emerald-400/[0.08] text-emerald-200/80' },
+  rejected: { label: 'отклонена', className: 'border-rose-400/25 bg-rose-400/[0.08] text-rose-200/80' },
+}
+
 export default function Promotions({ guild }: { guild: GuildData }) {
   const api = bridge()
   const [data, setData] = useState<PromotionsPayload | null>(null)
@@ -44,6 +50,9 @@ export default function Promotions({ guild }: { guild: GuildData }) {
   const [screenshot, setScreenshot] = useState<string | null>(null)
   const [screenshotLoading, setScreenshotLoading] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
+  const [tab, setTab] = useState<'pending' | 'done'>('pending')
+  const [deciding, setDeciding] = useState<'approved' | 'rejected' | null>(null)
+  const [decisionMessage, setDecisionMessage] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [publishMessage, setPublishMessage] = useState<string | null>(null)
 
@@ -71,9 +80,12 @@ export default function Promotions({ guild }: { guild: GuildData }) {
   }, [load])
 
   const entries = data?.entries ?? []
+  const pendingEntries = useMemo(() => entries.filter(entry => entry.status === 'pending'), [entries])
+  const doneEntries = useMemo(() => entries.filter(entry => entry.status !== 'pending'), [entries])
+  const visibleEntries = tab === 'pending' ? pendingEntries : doneEntries
   const selected = useMemo(
-    () => entries.find(entry => entry.id === selectedId) || entries[0] || null,
-    [entries, selectedId]
+    () => visibleEntries.find(entry => entry.id === selectedId) || visibleEntries[0] || null,
+    [visibleEntries, selectedId]
   )
   const summary = selected ? data?.summaries?.[selected.userId] : null
   const member = selected ? guild.members.find(item => item.id === selected.userId) : null
@@ -111,6 +123,26 @@ export default function Promotions({ guild }: { guild: GuildData }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [preview])
+
+  async function decide(decision: 'approved' | 'rejected') {
+    if (!api || !selected || deciding) return
+    setDeciding(decision)
+    setDecisionMessage(null)
+    try {
+      const result = await api.decidePromotion(selected.id, decision)
+      if (!result?.ok) {
+        setDecisionMessage(result?.error || 'Не удалось обработать заявку')
+        return
+      }
+      setDecisionMessage(decision === 'approved' ? 'Заявка одобрена и убрана из очереди' : 'Заявка отклонена и убрана из очереди')
+      setSelectedId(null)
+      await load()
+    } catch (caught) {
+      setDecisionMessage(String((caught as Error)?.message || caught))
+    } finally {
+      setDeciding(null)
+    }
+  }
 
   async function publish() {
     if (!api) return
@@ -172,22 +204,52 @@ export default function Promotions({ guild }: { guild: GuildData }) {
           <div className="flex items-center gap-2 px-1">
             <ClipboardList className="size-3.5 text-[color:var(--fox-accent)]" />
             <h4 className="text-[11px] font-bold">Заявки</h4>
-            <span className="ml-auto font-mono text-[9px] text-white/30">{entries.length}</span>
+            <span className="ml-auto font-mono text-[9px] text-white/30">{visibleEntries.length}</span>
+          </div>
+
+          <div className="mt-2 flex items-center gap-1 px-1">
+            {([
+              ['pending', 'Очередь', pendingEntries.length],
+              ['done', 'Решённые', doneEntries.length],
+            ] as const).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setTab(id)
+                  setSelectedId(null)
+                  setDecisionMessage(null)
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-[9px] font-semibold transition ${
+                  tab === id
+                    ? 'border-[#ff3052]/35 bg-[#ff3052]/[0.08] text-[#ffb3c2]'
+                    : 'border-white/[0.06] bg-white/[0.015] text-white/35 hover:text-white/70'
+                }`}
+              >
+                {label} <span className="ml-0.5 font-mono text-[8px] opacity-60">{count}</span>
+              </button>
+            ))}
           </div>
 
           <div className="mt-2 flex max-h-[calc(100vh-290px)] flex-col gap-1 overflow-y-auto pr-1">
-            {!entries.length && (
+            {!visibleEntries.length && (
               <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-6 text-center text-[10px] text-white/35">
-                Заявок пока нет. Опубликуйте панель и отправьте заявку через Discord.
+                {tab === 'pending'
+                  ? 'Очередь пуста — новых заявок нет.'
+                  : 'Решённых заявок пока нет.'}
               </div>
             )}
-            {entries.map(entry => {
+            {visibleEntries.map(entry => {
               const active = selected?.id === entry.id
+              const status = STATUS_META[entry.status] || STATUS_META.pending
               return (
                 <button
                   key={entry.id}
                   type="button"
-                  onClick={() => setSelectedId(entry.id)}
+                  onClick={() => {
+                    setSelectedId(entry.id)
+                    setDecisionMessage(null)
+                  }}
                   className={`flex flex-col gap-0.5 rounded-[9px] border px-2.5 py-2 text-left transition-colors ${
                     active
                       ? 'border-[color:var(--fox-accent)]/35 bg-[color:var(--fox-accent)]/[0.07]'
@@ -198,7 +260,12 @@ export default function Promotions({ guild }: { guild: GuildData }) {
                   <span className="truncate text-[9px] text-white/40">
                     {entry.position || 'должность не указана'} · {entry.days || '?'} дн.
                   </span>
-                  <span className="font-mono text-[8px] text-white/25">{fmtDate(entry.createdAt)}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="font-mono text-[8px] text-white/25">{fmtDate(entry.createdAt)}</span>
+                    <span className={`rounded-full border px-1.5 py-0.5 text-[7.5px] font-semibold ${status.className}`}>
+                      {status.label}
+                    </span>
+                  </span>
                 </button>
               )
             })}
@@ -217,7 +284,15 @@ export default function Promotions({ guild }: { guild: GuildData }) {
                   <UserCheck className="size-3.5 text-[color:var(--fox-accent)]" />
                   <h4 className="text-[11px] font-bold">Анкета · {selected.nick || selected.username}</h4>
                 </div>
-                <span className="ml-auto font-mono text-[8.5px] text-white/25">{fmtDate(selected.createdAt)}</span>
+                {(() => {
+                  const status = STATUS_META[selected.status] || STATUS_META.pending
+                  return (
+                    <span className={`ml-auto rounded-full border px-2 py-0.5 text-[8.5px] font-semibold ${status.className}`}>
+                      {status.label}
+                    </span>
+                  )
+                })()}
+                <span className="font-mono text-[8.5px] text-white/25">{fmtDate(selected.createdAt)}</span>
               </div>
 
               <div className="mt-2.5 grid gap-1.5 sm:grid-cols-3">
@@ -324,6 +399,48 @@ export default function Promotions({ guild }: { guild: GuildData }) {
               ) : (
                 <div className="mt-3 rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[9px] text-white/35">
                   Скриншот не сохранился — попросите отправить заявку ещё раз.
+                </div>
+              )}
+
+              {selected.status === 'pending' ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void decide('approved')}
+                    disabled={Boolean(deciding)}
+                    className="fox-btn fox-btn-primary disabled:opacity-50"
+                  >
+                    {deciding === 'approved' ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <UserCheck className="size-3.5" />
+                    )}
+                    Одобрить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void decide('rejected')}
+                    disabled={Boolean(deciding)}
+                    className="fox-btn fox-btn-ghost text-rose-200/60 disabled:opacity-50"
+                  >
+                    {deciding === 'rejected' ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <X className="size-3.5" />
+                    )}
+                    Отклонить
+                  </button>
+                  {decisionMessage && <span className="text-[9px] text-white/45">{decisionMessage}</span>}
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-[9px] text-white/40">
+                  {selected.status === 'approved' ? (
+                    <UserCheck className="size-3.5 text-emerald-300/80" />
+                  ) : (
+                    <X className="size-3.5 text-rose-300/80" />
+                  )}
+                  {selected.status === 'approved' ? 'Заявка одобрена' : 'Заявка отклонена'}
+                  {decisionMessage && <span className="text-white/30">· {decisionMessage}</span>}
                 </div>
               )}
             </>

@@ -187,6 +187,15 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(await bot.publishPromotionPanel()))
       }
 
+      const promoDecision = pathname.match(/^\/api\/promotions\/([^/]+)\/decision$/)
+      if (req.method === 'POST' && promoDecision) {
+        return sendJson(
+          res,
+          200,
+          normalizeResult(bot.decidePromotion(decodeURIComponent(promoDecision[1]), body.decision))
+        )
+      }
+
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)
       if (req.method === 'POST' && appMatch) {
         const id = decodeURIComponent(appMatch[1])

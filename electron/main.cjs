@@ -25,6 +25,7 @@ const {
   publishPromotionPanel,
   getPromotions,
   getPromotionScreenshot,
+  decidePromotion,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -707,6 +708,19 @@ ipcMain.handle('promotions:screenshot', async (_event, id) => {
     }
   }
   return getPromotionScreenshot(id)
+})
+
+ipcMain.handle('promotions:decide', async (_event, id, decision) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/promotions/${encodeURIComponent(String(id))}/decision`, {
+        body: { decision: String(decision || '') }
+      })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return decidePromotion(id, decision)
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

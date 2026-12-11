@@ -325,6 +325,7 @@ export type FoxBridge = {
   publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
   getPromotions: () => Promise<PromotionsPayload>
   getPromotionScreenshot: (id: string) => Promise<PromotionScreenshotPayload>
+  decidePromotion: (id: string, decision: 'approved' | 'rejected') => Promise<ActionResult & { entry?: PromotionEntry }>
   publishPromotionPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>

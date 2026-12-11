@@ -2725,6 +2725,26 @@ function getPromotionScreenshot(id) {
   }
 }
 
+function decidePromotion(id, decision) {
+  if (decision !== 'approved' && decision !== 'rejected') {
+    return { ok: false, error: 'Неизвестное решение.' }
+  }
+  try {
+    const entry = promotions.setStatus(String(id), decision)
+    if (!entry) return { ok: false, error: 'Заявка не найдена.' }
+    log('info', 'application', `${decision === 'approved' ? 'Одобрена' : 'Отклонена'} заявка на повышение: ${entry.nick || entry.username}`, {
+      guildId: entry.guildId,
+      id: entry.id,
+      status: decision
+    })
+    push()
+    const { screenshotData, ...safe } = entry
+    return { ok: true, entry: safe }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -2915,6 +2935,7 @@ module.exports = {
   publishPromotionPanel,
   getPromotions,
   getPromotionScreenshot,
+  decidePromotion,
   getStats,
   isRunning,
   waitReady,
