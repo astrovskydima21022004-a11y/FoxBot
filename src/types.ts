@@ -113,6 +113,34 @@ export type StatsPayload = {
   updatedAt: number
 }
 
+export type HireRecord = {
+  id: string
+  guildId: string
+  recruiterId: string
+  recruiterNick: string
+  hireeNick: string
+  createdAt: string
+  channelId: string
+  messageId: string
+  screenshotUrl: string
+}
+
+export type HireStat = {
+  userId: string
+  name: string
+  week: number
+  month: number
+  all: number
+  lastAt: string
+}
+
+export type HiresPayload = {
+  ok: boolean
+  error?: string
+  entries: HireRecord[]
+  stats: HireStat[]
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -199,6 +227,13 @@ export type FoxBridge = {
     color?: number
   }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
   getStats: () => Promise<StatsPayload>
+  submitHire: (payload: {
+    recruiterId?: string
+    recruiterNick: string
+    hireeNick: string
+    image?: { data: string; name?: string }
+  }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
+  getHires: () => Promise<HiresPayload>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

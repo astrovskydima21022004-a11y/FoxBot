@@ -14,6 +14,9 @@ const {
   publishReportPanel,
   sendReportDigest,
   sendAnnouncement,
+  submitHire,
+  getHires,
+  getStats,
   isRunning
 } = require('./bot.cjs')
 
@@ -511,6 +514,28 @@ ipcMain.handle('stats:get', async () => {
     }
   }
   return getStats()
+})
+
+ipcMain.handle('hires:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/hires', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error), entries: [], stats: [] }
+    }
+  }
+  return getHires()
+})
+
+ipcMain.handle('hires:send', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/hires/send', { body: payload })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return submitHire(payload)
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

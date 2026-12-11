@@ -22,6 +22,7 @@ const crypto = require('node:crypto')
 const { getDataDir } = require('./data-dir.cjs')
 const { log, getLogs, clearLogs } = require('./logger.cjs')
 const stats = require('./stats.cjs')
+const hires = require('./hires.cjs')
 
 let client = null
 let emit = () => {}
@@ -82,6 +83,7 @@ let reportStoreCache = null
 let digestTimer = null
 let digestKickoff = null
 let digestSending = false
+let hireDigestSending = false
 
 const REPORT_EVENTS = [
   {
@@ -371,6 +373,7 @@ function startDigestScheduler() {
   stopDigestScheduler()
   const tick = () => {
     checkDailyDigest().catch(error => console.error('Daily digest check failed:', error))
+    checkHireDigest().catch(error => console.error('Hire digest check failed:', error))
   }
   digestTimer = setInterval(tick, DIGEST_CHECK_MS)
   digestKickoff = setTimeout(tick, 5_000)
@@ -629,6 +632,7 @@ function push() {
 async function teardown() {
   stopDigestScheduler()
   stats.flush()
+  hires.flush()
   const old = client
   client = null
   if (old) {
@@ -645,6 +649,7 @@ async function startBot(token, onState) {
   try {
     await teardown()
     stats.init(getDataDir())
+    hires.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1973,6 +1978,147 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
   return { ok: true, messageId: message.id, channelId: channel.id }
 }
 
+function findHireLogChannel(guild) {
+  return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
+}
+
+async function submitHire({ recruiterId, recruiterNick, hireeNick, image } = {}) {
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channel = findHireLogChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «лог-принятых» не найден.' }
+  }
+
+  const nick = String(recruiterNick || '').trim()
+  const hiree = String(hireeNick || '').trim()
+  if (!nick) return { ok: false, error: 'Укажите ваш игровой ник.' }
+  if (!hiree) return { ok: false, error: 'Укажите ник принятого игрока.' }
+
+  const files = []
+  if (image?.data) {
+    const buffer = Buffer.from(String(image.data), 'base64')
+    if (buffer.length && buffer.length <= 24 * 1024 * 1024) {
+      files.push(new AttachmentBuilder(buffer, { name: image.name || `hire-${Date.now()}.png` }))
+    }
+  }
+
+  const now = new Date()
+  const dateText = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: REPORT_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(now)
+
+  const embed = new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('🧾 Кадровый аудит')
+    .setDescription(`**${nick}** принял ${dateText} человека **${hiree}**`)
+    .setTimestamp()
+  if (files.length) embed.setImage(`attachment://${files[0].name}`)
+
+  const payload = { embeds: [embed] }
+  if (files.length) payload.files = files
+  const message = await channel.send(payload)
+  const screenshotUrl = files.length ? message.attachments.first()?.url || '' : ''
+
+  const record = hires.addHire({
+    guildId: guild.id,
+    recruiterId: String(recruiterId || ''),
+    recruiterNick: nick,
+    hireeNick: hiree,
+    createdAt: now.toISOString(),
+    channelId: channel.id,
+    messageId: message.id,
+    screenshotUrl
+  })
+
+  log('info', 'interaction', `Кадровый аудит: ${nick} принял ${hiree}`, {
+    guildId: guild.id,
+    channelId: channel.id,
+    messageId: message.id,
+    recruiterId: recruiterId || undefined
+  })
+  push()
+  return { ok: true, messageId: message.id, channelId: channel.id, record }
+}
+
+function buildHireDigestEmbed(guild, dateKey) {
+  const items = hires.daily(guild?.id || '', dateKey)
+  const byRecruiter = new Map()
+  for (const item of items) {
+    const key = item.recruiterId || item.recruiterNick
+    if (!byRecruiter.has(key)) {
+      byRecruiter.set(key, { name: item.recruiterNick || item.recruiterId, hirees: [] })
+    }
+    byRecruiter.get(key).hirees.push(item.hireeNick)
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(items.length ? 0x2ecc71 : 0x5865f2)
+    .setTitle(`📋 Кадровый аудит · ${formatReportDate(dateKey)}`)
+    .setFooter({ text: 'FoxBot • сводка по приёму • 23:30' })
+    .setTimestamp()
+
+  if (!items.length) return embed.setDescription('Сегодня приёмов не было.')
+
+  embed.setDescription(`Всего принято: **${items.length}** · Сотрудников: **${byRecruiter.size}**`)
+  embed.addFields(
+    [...byRecruiter.values()].slice(0, 20).map(row => ({
+      name: truncate(`${row.name} — ${row.hirees.length}`, 256),
+      value: truncate(row.hirees.slice(0, 12).map(name => `• ${name}`).join('\n') || '—', 1024),
+      inline: false
+    }))
+  )
+  return embed
+}
+
+async function checkHireDigest() {
+  if (hireDigestSending || !client?.isReady()) return
+  const guild = currentGuild()
+  if (!guild) return
+  const now = moscowParts()
+  if (!now.dateKey) return
+
+  const meta = hires.getMeta()
+  if (!meta.lastDigestDate) {
+    hires.setMeta({ lastDigestDate: moscowParts(Date.now() - 86_400_000).dateKey })
+    return
+  }
+  const shouldSend =
+    now.hour === 23 && now.minute >= 30 && now.minute < 35 && meta.lastDigestDate < now.dateKey
+  if (!shouldSend) return
+
+  hireDigestSending = true
+  try {
+    const channel = findHireLogChannel(guild)
+    if (!channel) return
+    await channel.send({ embeds: [buildHireDigestEmbed(guild, now.dateKey)] })
+    hires.setMeta({ lastDigestDate: now.dateKey })
+    log('info', 'report', `Кадровая сводка за ${now.dateKey} отправлена`)
+  } catch (error) {
+    console.error('Hire digest failed:', error)
+  } finally {
+    hireDigestSending = false
+  }
+}
+
+function getHires() {
+  const guild = currentGuild()
+  const guildId = guild?.id || ''
+  try {
+    return {
+      ok: true,
+      entries: hires.listHires(guildId).slice(0, 100),
+      stats: hires.stats(guildId)
+    }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error), entries: [], stats: [] }
+  }
+}
+
 function getStats() {
   try {
     return { ok: true, ...stats.summarize() }
@@ -2001,6 +2147,8 @@ module.exports = {
   publishReportPanel,
   sendReportDigest,
   sendAnnouncement,
+  submitHire,
+  getHires,
   getStats,
   isRunning,
   waitReady,

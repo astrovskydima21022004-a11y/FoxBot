@@ -85,6 +85,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getStats())
       }
 
+      if (req.method === 'GET' && pathname === '/api/hires') {
+        return sendJson(res, 200, bot.getHires())
+      }
+
       const body = req.method === 'POST' ? await readBody(req) : {}
 
       if (req.method === 'POST' && pathname === '/api/bot/restart') {
@@ -132,6 +136,15 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
           mode: body.mode,
           title: body.title,
           color: body.color
+        })))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/hires/send') {
+        return sendJson(res, 200, normalizeResult(await bot.submitHire({
+          recruiterId: body.recruiterId,
+          recruiterNick: body.recruiterNick,
+          hireeNick: body.hireeNick,
+          image: body.image
         })))
       }
 
