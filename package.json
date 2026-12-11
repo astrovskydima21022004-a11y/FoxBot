@@ -14,7 +14,8 @@
     "start": "node index.js",
     "desktop": "electron .",
     "bot": "node index.js",
-    "dist": "npm run build:ui && electron-builder --win portable"
+    "dist": "npm run build:ui && electron-builder --win portable",
+    "pack:dir": "electron-builder --win dir --config.win.signAndEditExecutable=false && node scripts/set-icon.cjs"
   },
   "dependencies": {
     "discord.js": "^14.25.1",
