@@ -139,7 +139,8 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
           imageUrls: body.imageUrls,
           mode: body.mode,
           title: body.title,
-          color: body.color
+          color: body.color,
+          roleIds: body.roleIds
         })))
       }
 

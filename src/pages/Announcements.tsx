@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   Bold,
+  Check,
   Code2,
   EyeOff,
   Heading1,
@@ -18,8 +19,10 @@ import {
   Strikethrough,
   Trash2,
   Underline,
+  X,
 } from 'lucide-react'
 import { bridge, type BotState, type GuildData } from '../types'
+import Select from '../components/Select'
 
 const COLORS = [
   { value: 0xff3052, label: 'Красный', cls: 'bg-[#ff3052]' },
@@ -189,6 +192,8 @@ export default function Announcements({ state, guild }: { state: BotState; guild
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [roleIds, setRoleIds] = useState<string[]>([])
+  const [rolesOpen, setRolesOpen] = useState(false)
 
   const textChannels = useMemo(() => guild.channels.filter(channel => channel.type === 'text'), [guild])
   const autoChannel = useMemo(
@@ -199,6 +204,19 @@ export default function Announcements({ state, guild }: { state: BotState; guild
   const preview = useMemo(() => renderMarkdown(text), [text])
 
   function resetFlags() {
+    setDone(null)
+    setError(null)
+  }
+
+  const roleOptions = useMemo(
+    () => guild.roles.filter(role => role.id !== guild.id && !role.managed).slice(0, 60),
+    [guild]
+  )
+
+  function toggleRole(id: string) {
+    setRoleIds(prev =>
+      prev.includes(id) ? prev.filter(item => item !== id) : prev.length >= 10 ? prev : [...prev, id]
+    )
     setDone(null)
     setError(null)
   }
@@ -320,6 +338,7 @@ export default function Announcements({ state, guild }: { state: BotState; guild
         mode,
         title: mode === 'embed' ? title : '',
         color,
+        roleIds,
       })
       if (!result.ok) {
         setError(result.error || 'Не удалось отправить')
@@ -329,6 +348,7 @@ export default function Announcements({ state, guild }: { state: BotState; guild
       setText('')
       setTitle('')
       setImages([])
+      setRoleIds([])
     } catch (caught) {
       setError(String((caught as Error)?.message || caught))
     } finally {
@@ -467,18 +487,17 @@ export default function Announcements({ state, guild }: { state: BotState; guild
                 event.target.value = ''
               }}
             />
-            <select
+            <Select
               value={channelId || autoChannel?.id || ''}
-              onChange={event => setChannelId(event.target.value)}
-              className="fox-input h-9 min-w-[170px] flex-1 px-2.5 text-[11px]"
-            >
-              {autoChannel && <option value={autoChannel.id}>#{autoChannel.name} (авто)</option>}
-              {textChannels
-                .filter(channel => channel.id !== autoChannel?.id)
-                .map(channel => (
-                  <option key={channel.id} value={channel.id}>#{channel.name}</option>
-                ))}
-            </select>
+              onChange={id => setChannelId(id)}
+              options={[
+                ...(autoChannel ? [{ value: autoChannel.id, label: `#${autoChannel.name} (авто)` }] : []),
+                ...textChannels
+                  .filter(channel => channel.id !== autoChannel?.id)
+                  .map(channel => ({ value: channel.id, label: `#${channel.name}` }))
+              ]}
+              className="min-w-[170px] flex-1"
+            />
             {mode === 'embed' && (
               <div className="flex items-center gap-1.5">
                 {COLORS.map(item => (
@@ -501,6 +520,60 @@ export default function Announcements({ state, guild }: { state: BotState; guild
               {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
               Отправить
             </button>
+          </div>
+
+          <div className="mt-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[8.5px] font-semibold tracking-[0.14em] text-white/35 uppercase">
+                Упомянуть роли
+              </span>
+              {roleIds.map(id => {
+                const role = guild.roles.find(item => item.id === id)
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => toggleRole(id)}
+                    className="flex items-center gap-1 rounded-[7px] border border-[color:var(--fox-accent)]/30 bg-[color:var(--fox-accent)]/10 px-1.5 py-0.5 text-[9.5px] text-white/80"
+                  >
+                    @{role?.name || id}
+                    <X className="size-2.5" />
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={() => setRolesOpen(value => !value)}
+                className="fox-btn fox-btn-ghost h-6 px-2 text-[9.5px]"
+              >
+                {rolesOpen ? 'скрыть' : '+ роль'}
+              </button>
+            </div>
+            {rolesOpen && (
+              <div className="fox-pop mt-1 max-h-[180px] w-[280px] overflow-y-auto rounded-[10px] border border-white/[0.1] bg-[#15121b] p-1">
+                {roleOptions.map(role => {
+                  const selected = roleIds.includes(role.id)
+                  return (
+                    <button
+                      key={role.id}
+                      type="button"
+                      onClick={() => toggleRole(role.id)}
+                      className={`flex w-full items-center gap-2 rounded-[7px] px-2 py-1 text-left text-[10px] transition-colors ${
+                        selected
+                          ? 'bg-[color:var(--fox-accent)]/12 text-white/90'
+                          : 'text-white/65 hover:bg-white/[0.05] hover:text-white/90'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{role.name}</span>
+                      {selected && <Check className="size-3 shrink-0 text-[color:var(--fox-accent-soft)]" />}
+                    </button>
+                  )
+                })}
+                {!roleOptions.length && (
+                  <div className="px-2 py-2 text-[10px] text-white/30">Роли не найдены</div>
+                )}
+              </div>
+            )}
           </div>
 
           {error && (
@@ -530,6 +603,15 @@ export default function Announcements({ state, guild }: { state: BotState; guild
                   <div className="text-[12px] leading-relaxed break-words text-white/85">
                     {text.trim() ? preview : <span className="text-white/30">Здесь появится объявление…</span>}
                   </div>
+                  {roleIds.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {roleIds.map(id => (
+                        <span key={id} className="rounded bg-[#5865f2]/20 px-1.5 py-0.5 text-[10px] text-[#c9cdfb]">
+                          @{guild.roles.find(role => role.id === id)?.name || id}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               {images.length > 0 && (
@@ -553,6 +635,15 @@ export default function Announcements({ state, guild }: { state: BotState; guild
               <div className="text-[12px] leading-relaxed break-words text-white/85">
                 {text.trim() ? preview : <span className="text-white/30">Здесь появится сообщение…</span>}
               </div>
+              {roleIds.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {roleIds.map(id => (
+                    <span key={id} className="rounded bg-[#5865f2]/20 px-1.5 py-0.5 text-[10px] text-[#c9cdfb]">
+                      @{guild.roles.find(role => role.id === id)?.name || id}
+                    </span>
+                  ))}
+                </div>
+              )}
               {images.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {images.map((image, index) => (

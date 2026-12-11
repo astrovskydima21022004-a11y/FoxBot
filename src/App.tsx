@@ -37,6 +37,7 @@ import Reports from './pages/Reports'
 import Announcements from './pages/Announcements'
 import Statistics from './pages/Statistics'
 import Hires from './pages/Hires'
+import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
 type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'hires' | 'logs'
@@ -300,19 +301,15 @@ function PageHeader({
 
       <div className="ml-auto flex items-center gap-2">
         {state.guild && (
-          <div className="hidden items-center gap-1.5 rounded-lg border border-[color:var(--fox-line)] bg-white/[0.025] px-2 py-1.5 sm:flex">
+          <div className="hidden items-center gap-1.5 sm:flex">
             <Server className="size-3 text-white/35" />
-            <select
+            <Select
               value={state.guildId ?? state.guild.id}
-              onChange={event => api?.selectGuild(event.target.value)}
-              className="no-drag max-w-[200px] bg-transparent text-[10px] font-semibold text-white/55 outline-none"
-            >
-              {state.guilds.map(item => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onChange={id => api?.selectGuild(id)}
+              options={state.guilds.map(item => ({ value: item.id, label: item.name }))}
+              className="no-drag w-[210px]"
+              size="sm"
+            />
           </div>
         )}
         <StatusPill state={state} />

@@ -21,6 +21,7 @@ import {
   type HiresPayload,
   type HireStat,
 } from '../types'
+import Select from '../components/Select'
 
 type Period = 'week' | 'month' | 'all'
 
@@ -348,18 +349,13 @@ export default function Hires({ guild }: { guild: GuildData }) {
           <div className="mt-3 flex flex-col gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-[8.5px] font-semibold tracking-[0.14em] text-white/35 uppercase">Ваш Discord</span>
-              <select
+              <Select
                 value={memberId}
-                onChange={event => pickMember(event.target.value)}
-                className="fox-input h-9 w-full px-2.5 text-[11px]"
-              >
-                <option value="">— выберите себя —</option>
-                {members.map(member => (
-                  <option key={member.id} value={member.id}>
-                    {member.displayName}
-                  </option>
-                ))}
-              </select>
+                onChange={id => pickMember(id)}
+                options={members.map(member => ({ value: member.id, label: member.displayName }))}
+                placeholder="— выберите себя —"
+                className="w-full"
+              />
             </label>
 
             {draftFields.map(field => {
@@ -605,18 +601,15 @@ export default function Hires({ guild }: { guild: GuildData }) {
               <span className="text-[8.5px] font-semibold tracking-[0.14em] text-white/35 uppercase">
                 Канал кадрового аудита
               </span>
-              <select
+              <Select
                 value={channelId}
-                onChange={event => setChannelId(event.target.value)}
-                className="fox-input h-9 w-full px-2.5 text-[11px]"
-              >
-                <option value="">автоматически (по имени «кадровый-аудит»)</option>
-                {textChannels.map(channel => (
-                  <option key={channel.id} value={channel.id}>
-                    #{channel.name}
-                  </option>
-                ))}
-              </select>
+                onChange={id => setChannelId(id)}
+                options={[
+                  { value: '', label: 'автоматически (по имени «кадровый-аудит»)' },
+                  ...textChannels.map(channel => ({ value: channel.id, label: `#${channel.name}` }))
+                ]}
+                className="w-full"
+              />
             </label>
 
             <div className="flex flex-col gap-1.5">

@@ -1937,7 +1937,7 @@ async function publishReportPanel() {
   }
 }
 
-async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text', title = '', color } = {}) {
+async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text', title = '', color, roleIds = [] } = {}) {
   if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
   if (!guild) return { ok: false, error: 'Сервер не выбран.' }
@@ -1964,6 +1964,19 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
     return { ok: false, error: 'Слишком длинный текст: для объявления лимит 4000 символов.' }
   }
 
+  const mentionIds = (Array.isArray(roleIds) ? roleIds : [])
+    .map(id => String(id || '').trim())
+    .filter(id => /^\d{5,}$/.test(id))
+    .slice(0, 10)
+  const mentionText = mentionIds.map(id => `<@&${id}>`).join(' ')
+  const withMentions = mentionText ? `${content}\n\n${mentionText}` : content
+  if (!embedMode && withMentions.length > 2000) {
+    return { ok: false, error: 'Слишком длинный текст с упоминаниями: лимит 2000 символов.' }
+  }
+  if (embedMode && withMentions.length > 4000) {
+    return { ok: false, error: 'Слишком длинный текст с упоминаниями: лимит 4000 символов.' }
+  }
+
   const files = []
   const urls = Array.isArray(imageUrls) ? imageUrls.filter(Boolean).slice(0, 10) : []
   const attachImage = async (buffer, name) => {
@@ -1988,7 +2001,7 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
 
   const payload = {}
   if (embedMode) {
-    const embed = new EmbedBuilder().setDescription(content)
+    const embed = new EmbedBuilder().setDescription(withMentions)
     const cleanTitle = String(title || '').trim()
     if (cleanTitle) embed.setTitle(cleanTitle.slice(0, 256))
     const parsed = Number(color)
@@ -1997,9 +2010,10 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
     embed.setTimestamp()
     payload.embeds = [embed]
   } else {
-    payload.content = content
+    payload.content = withMentions
   }
   if (files.length) payload.files = files
+  if (mentionIds.length) payload.allowedMentions = { parse: [], roles: mentionIds }
   const message = await channel.send(payload)
 
   log('info', 'interaction', `Отправлено объявление в #${channel.name} (${content.slice(0, 60).replace(/\n/g, ' ')})`, {
@@ -2007,6 +2021,7 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
     messageId: message.id,
     images: files.length,
     mode: embedMode ? 'embed' : 'text',
+    roles: mentionIds.length,
     guildId: guild.id
   })
   push()

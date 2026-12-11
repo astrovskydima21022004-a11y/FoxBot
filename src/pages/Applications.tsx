@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { bridge, type Application, type ApplicationConfig, type ApplicationQuestion, type BotState, type GuildData } from '../types'
+import Select from '../components/Select'
 
 function fmtDate(value?: string | null) {
   if (!value) return '—'
@@ -422,34 +423,28 @@ export default function Applications({ state, guild }: { state: BotState; guild:
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <label className="block">
               <span className="text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Канал с кнопкой</span>
-              <select
+              <Select
                 value={draft.applyChannelId}
-                onChange={event => setDraft(current => ({ ...current, applyChannelId: event.target.value }))}
-                className="fox-input mt-1"
-              >
-                <option value="">— не выбран —</option>
-                {textChannels.map(channel => (
-                  <option key={channel.id} value={channel.id}>
-                    {channel.name}
-                  </option>
-                ))}
-              </select>
+                onChange={value => setDraft(current => ({ ...current, applyChannelId: value }))}
+                options={[
+                  { value: '', label: '— не выбран —' },
+                  ...textChannels.map(channel => ({ value: channel.id, label: channel.name }))
+                ]}
+                className="mt-1"
+              />
             </label>
 
             <label className="block">
               <span className="text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Канал для анкет</span>
-              <select
+              <Select
                 value={draft.reviewChannelId}
-                onChange={event => setDraft(current => ({ ...current, reviewChannelId: event.target.value }))}
-                className="fox-input mt-1"
-              >
-                <option value="">— не выбран —</option>
-                {textChannels.map(channel => (
-                  <option key={channel.id} value={channel.id}>
-                    {channel.name}
-                  </option>
-                ))}
-              </select>
+                onChange={value => setDraft(current => ({ ...current, reviewChannelId: value }))}
+                options={[
+                  { value: '', label: '— не выбран —' },
+                  ...textChannels.map(channel => ({ value: channel.id, label: channel.name }))
+                ]}
+                className="mt-1"
+              />
             </label>
           </div>
 
@@ -508,18 +503,20 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                       placeholder="Текст вопроса"
                       className="fox-input fox-input-inline py-1.5 text-[10px]"
                     />
-                    <select
+                    <Select
                       value={question.style}
-                      onChange={event =>
+                      onChange={value =>
                         updateQuestion(question.id, {
-                          style: event.target.value === 'paragraph' ? 'paragraph' : 'short',
+                          style: value === 'paragraph' ? 'paragraph' : 'short',
                         })
                       }
-                      className="fox-input fox-input-compact py-1.5 text-[9px]"
-                    >
-                      <option value="short">Короткий</option>
-                      <option value="paragraph">Абзац</option>
-                    </select>
+                      options={[
+                        { value: 'short', label: 'Короткий' },
+                        { value: 'paragraph', label: 'Абзац' }
+                      ]}
+                      size="sm"
+                      className="w-[112px]"
+                    />
                     <button
                       type="button"
                       onClick={() => moveQuestion(index, -1)}

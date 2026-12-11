@@ -239,6 +239,7 @@ export type FoxBridge = {
     mode?: 'text' | 'embed'
     title?: string
     color?: number
+    roleIds?: string[]
   }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
   getStats: () => Promise<StatsPayload>
   submitHire: (payload: {
