@@ -8,16 +8,17 @@ const MAX_WARNINGS = 50
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  windowSec: 180,
+  windowSec: 120,
   cooldownSec: 900,
   stripRoles: true,
   kick: true,
+  protectChannels: true,
   thresholds: {
-    channelDelete: 5,
-    roleDelete: 5,
-    ban: 5,
-    kick: 5,
-    bulkDelete: 4
+    channelDelete: 2,
+    roleDelete: 3,
+    ban: 3,
+    kick: 3,
+    bulkDelete: 3
   },
   whitelistUserIds: [],
   whitelistRoleIds: []
@@ -62,6 +63,7 @@ function normalizeConfig(input) {
     cooldownSec: clamp(raw.cooldownSec, 60, 86400, DEFAULT_CONFIG.cooldownSec),
     stripRoles: typeof raw.stripRoles === 'boolean' ? raw.stripRoles : DEFAULT_CONFIG.stripRoles,
     kick: typeof raw.kick === 'boolean' ? raw.kick : DEFAULT_CONFIG.kick,
+    protectChannels: typeof raw.protectChannels === 'boolean' ? raw.protectChannels : DEFAULT_CONFIG.protectChannels,
     thresholds: {
       channelDelete: clamp(thresholds.channelDelete, 2, 100, DEFAULT_CONFIG.thresholds.channelDelete),
       roleDelete: clamp(thresholds.roleDelete, 2, 100, DEFAULT_CONFIG.thresholds.roleDelete),

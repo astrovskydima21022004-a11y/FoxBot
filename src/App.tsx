@@ -751,6 +751,17 @@ function Logs({ state }: { state: BotState }) {
             </button>
             <button
               type="button"
+              onClick={() => setSecurityDraft({ ...securityDraft, protectChannels: !securityDraft.protectChannels })}
+              className={`rounded-[7px] border px-2 py-1 text-[8.5px] font-semibold ${
+                securityDraft.protectChannels
+                  ? 'border-sky-400/30 bg-sky-400/10 text-sky-200/80'
+                  : 'border-white/[0.08] text-white/35'
+              }`}
+            >
+              Восстанавливать каналы
+            </button>
+            <button
+              type="button"
               onClick={() => void saveSecurity()}
               disabled={securityBusy}
               className="fox-btn fox-btn-primary ml-auto disabled:opacity-50"

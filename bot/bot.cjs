@@ -33,6 +33,7 @@ let emit = () => {}
 let selectedGuildId = ''
 let errorText = ''
 let starting = false
+const channelSnapshots = new Map()
 
 const APPLICATION_STORE_FILE = () => path.join(getDataDir(), 'applications.json')
 const DEFAULT_GUILD_ID = '1326558079747227738'
@@ -498,19 +499,91 @@ async function auditAuthor(guild, type, targetId, extraCheck) {
   }
 }
 
+function snapshotChannel(channel) {
+  if (!channel || !channel.guild) return null
+  if ([ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread].includes(channel.type)) return null
+  return {
+    name: channel.name,
+    type: channel.type,
+    parentId: channel.parentId || null,
+    position: typeof channel.rawPosition === 'number' ? channel.rawPosition : 0,
+    topic: channel.topic || '',
+    nsfw: Boolean(channel.nsfw),
+    rateLimitPerUser: Number(channel.rateLimitPerUser) || 0,
+    bitrate: Number(channel.bitrate) || 0,
+    userLimit: Number(channel.userLimit) || 0,
+    permissionOverwrites: [...(channel.permissionOverwrites?.cache?.values?.() || [])].map(overwrite => ({
+      id: overwrite.id,
+      type: overwrite.type,
+      allow: String(overwrite.allow?.bitfield ?? 0),
+      deny: String(overwrite.deny?.bitfield ?? 0)
+    }))
+  }
+}
+
+async function restoreChannel(guild, snapshot) {
+  if (!guild || !snapshot) return null
+  const payload = {
+    name: snapshot.name,
+    type: snapshot.type,
+    position: snapshot.position || 0,
+    reason: 'Антислив: восстановление канала'
+  }
+  if (snapshot.parentId) payload.parent = snapshot.parentId
+  if (
+    snapshot.type === ChannelType.GuildText ||
+    snapshot.type === ChannelType.GuildAnnouncement ||
+    snapshot.type === ChannelType.GuildForum
+  ) {
+    if (snapshot.topic) payload.topic = snapshot.topic
+    payload.nsfw = Boolean(snapshot.nsfw)
+    if (snapshot.rateLimitPerUser) payload.rateLimitPerUser = snapshot.rateLimitPerUser
+  }
+  if (snapshot.type === ChannelType.GuildVoice || snapshot.type === ChannelType.GuildStageVoice) {
+    if (snapshot.bitrate) payload.bitrate = snapshot.bitrate
+    if (snapshot.userLimit) payload.userLimit = snapshot.userLimit
+  }
+  if (snapshot.permissionOverwrites?.length) {
+    payload.permissionOverwrites = snapshot.permissionOverwrites.map(item => ({
+      id: item.id,
+      type: item.type,
+      allow: BigInt(item.allow || '0'),
+      deny: BigInt(item.deny || '0')
+    }))
+  }
+  try {
+    return await guild.channels.create(payload)
+  } catch (error) {
+    try {
+      delete payload.parent
+      return await guild.channels.create(payload)
+    } catch {
+      log('error', 'security', `Антислив: не удалось восстановить канал #${snapshot.name} — ${friendly(error?.message || error)}`)
+      return null
+    }
+  }
+}
+
+function isExemptActor(guild, actor, config) {
+  if (!guild || !actor?.id) return true
+  if (guild.ownerId && String(actor.id) === String(guild.ownerId)) return true
+  if (config.whitelistUserIds?.includes(String(actor.id))) return true
+  const member = guild.members.cache.get(actor.id)
+  if (member) {
+    if (member.user?.bot) return true
+    for (const role of member.roles.cache.values()) {
+      if (config.whitelistRoleIds?.includes(role.id)) return true
+    }
+  }
+  return false
+}
+
 async function securityWatch(type, guild, actor) {
   if (!guild || !actor?.id) return
   const config = antileak.getConfig()
   if (!config.enabled) return
-  if (guild.ownerId && String(actor.id) === String(guild.ownerId)) return
-  if (config.whitelistUserIds.includes(String(actor.id))) return
+  if (isExemptActor(guild, actor, config)) return
   const member = guild.members.cache.get(actor.id)
-  if (member) {
-    if (member.user?.bot) return
-    for (const role of member.roles.cache.values()) {
-      if (config.whitelistRoleIds.includes(role.id)) return
-    }
-  }
 
   const result = antileak.record(type, { guildId: guild.id, actorId: actor.id, actorName: actor.name })
   if (!result?.triggered) return
@@ -698,6 +771,7 @@ async function teardown() {
   departments.flush()
   promotions.flush()
   antileak.flush()
+  channelSnapshots.clear()
   const old = client
   client = null
   if (old) {
@@ -736,6 +810,10 @@ async function startBot(token, onState) {
             if (state.channelId && state.id) {
               stats.voiceJoin(state.id, state.member?.user?.tag || state.id)
             }
+          }
+          for (const channel of guild.channels.cache.values()) {
+            const snapshot = snapshotChannel(channel)
+            if (snapshot) channelSnapshots.set(channel.id, snapshot)
           }
         }
       } catch {}
@@ -882,6 +960,8 @@ async function startBot(token, onState) {
     client.on(Events.ChannelCreate, async channel => {
       if (!channel.guild) return
       const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelCreate, channel.id)
+      const snapshot = snapshotChannel(channel)
+      if (snapshot) channelSnapshots.set(channel.id, snapshot)
       log('info', 'channel', `Создан канал #${channel.name}${actor ? ` · создал: ${actor.name}` : ''}`, {
         channelId: channel.id,
         type: channel.type,
@@ -899,9 +979,28 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
       void securityWatch('channelDelete', channel.guild, actor)
+
+      const config = antileak.getConfig()
+      const snapshot = channelSnapshots.get(channel.id) || snapshotChannel(channel)
+      channelSnapshots.delete(channel.id)
+      if (config.protectChannels && actor && !isExemptActor(channel.guild, actor, config) && snapshot) {
+        const restored = await restoreChannel(channel.guild, snapshot)
+        if (restored) {
+          const restoredSnapshot = snapshotChannel(restored)
+          if (restoredSnapshot) channelSnapshots.set(restored.id, restoredSnapshot)
+          log('warn', 'security', `Антислив: канал #${snapshot.name} восстановлен`, {
+            oldId: channel.id,
+            newId: restored.id,
+            actor: actor.name,
+            actorId: actor.id
+          })
+        }
+      }
     })
     client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
       if (!newChannel?.guild || !oldChannel) return
+      const snapshot = snapshotChannel(newChannel)
+      if (snapshot) channelSnapshots.set(newChannel.id, snapshot)
       if (oldChannel.name !== newChannel.name) {
         const actor = await auditAuthor(newChannel.guild, AuditLogEvent.ChannelUpdate, newChannel.id)
         log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}${actor ? ` · изменил: ${actor.name}` : ''}`, {

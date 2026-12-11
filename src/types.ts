@@ -229,6 +229,7 @@ export type AntiLeakConfig = {
   cooldownSec: number
   stripRoles: boolean
   kick: boolean
+  protectChannels: boolean
   thresholds: {
     channelDelete: number
     roleDelete: number
