@@ -1482,6 +1482,24 @@ async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') 
     } catch (error) {
       return { ok: false, error: friendly(error?.message || error) }
     }
+
+    const fioAnswer = (Array.isArray(application.answers) ? application.answers : []).find(answer =>
+      /фио|ф\.?\s*и\.?\s*о/i.test(String(answer?.label || ''))
+    )
+    const cleanFio = String(fioAnswer?.value || '').replace(/\s+/g, ' ').trim()
+    if (cleanFio) {
+      if (me.permissions.has(PermissionFlagsBits.ManageNicknames)) {
+        const nickname = `[ 1 ] ${cleanFio}`.slice(0, 32)
+        await member.setNickname(nickname).catch(error => {
+          log('warn', 'application', `Не удалось изменить ник ${application.username || application.userId}`, {
+            error: String(error?.message || error),
+            guildId: guild.id
+          })
+        })
+      } else {
+        log('warn', 'application', 'Нет права «Управлять никнеймами» — ник не изменён', { guildId: guild.id })
+      }
+    }
   }
 
   application.status = approve ? 'approved' : 'rejected'
