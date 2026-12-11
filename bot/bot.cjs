@@ -25,6 +25,7 @@ const { log, getLogs, clearLogs } = require('./logger.cjs')
 const stats = require('./stats.cjs')
 const hires = require('./hires.cjs')
 const departments = require('./departments.cjs')
+const promotions = require('./promotions.cjs')
 
 let client = null
 let emit = () => {}
@@ -636,6 +637,7 @@ async function teardown() {
   stats.flush()
   hires.flush()
   departments.flush()
+  promotions.flush()
   const old = client
   client = null
   if (old) {
@@ -654,6 +656,7 @@ async function startBot(token, onState) {
     stats.init(getDataDir())
     hires.init(getDataDir())
     departments.init(getDataDir())
+    promotions.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1541,6 +1544,7 @@ async function handleInteraction(interaction) {
     if (interaction.customId.startsWith('dept:open:')) {
       return showDepartmentModal(interaction, String(interaction.customId).split(':')[2] || '')
     }
+    if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
@@ -1576,6 +1580,11 @@ async function handleInteraction(interaction) {
   if (interaction.isModalSubmit() && interaction.customId.startsWith('dept:modal:')) {
     log('info', 'interaction', `Заявка в отдел (${user})`)
     return handleDepartmentSubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'promo:modal') {
+    log('info', 'interaction', `Заявка на повышение (${user})`)
+    return handlePromotionSubmit(interaction)
   }
 }
 
@@ -2508,6 +2517,224 @@ async function handleDepartmentSubmit(interaction) {
   })
 }
 
+function findPromotionChannel(guild) {
+  const channelId = promotions.getChannelId()
+  if (channelId) {
+    const channel = guild.channels.cache.get(channelId)
+    if (channel) return channel
+  }
+  return findTextChannel(guild, /повышени/i) || findTextChannel(guild, /карьер|рост/i)
+}
+
+function promotionPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('Повышение')
+    .setDescription('Нажмите кнопку ниже, чтобы оставить заявку на повышение.')
+    .setFooter({ text: 'FoxBot • повышение' })
+}
+
+function promotionPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('promo:open')
+      .setLabel('Оставить на повышение')
+      .setStyle(ButtonStyle.Primary)
+  )
+}
+
+async function ensurePromotionPanel(guild, force = false) {
+  const channel = findPromotionChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «отправить-на-повышение» не найден.' }
+  }
+  const panel = promotions.getPanel()
+  if (panel && panel.messageId && panel.channelId === channel.id) {
+    const message = await channel.messages.fetch(panel.messageId).catch(() => null)
+    if (message) {
+      if (force) {
+        await message.edit({ embeds: [promotionPanelEmbed()], components: [promotionPanelRow()] })
+      }
+      return { ok: true, channelId: channel.id }
+    }
+  }
+  const message = await channel.send({
+    embeds: [promotionPanelEmbed()],
+    components: [promotionPanelRow()]
+  })
+  promotions.setPanel({ channelId: channel.id, messageId: message.id })
+  return { ok: true, channelId: channel.id }
+}
+
+async function publishPromotionPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  try {
+    const result = await ensurePromotionPanel(guild, true)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function showPromotionModal(interaction) {
+  const modal = new ModalBuilder().setCustomId('promo:modal').setTitle('Заявка на повышение')
+  modal.addComponents(
+    new LabelBuilder().setLabel('Ваш игровой никнейм').setTextInputComponent(
+      new TextInputBuilder()
+        .setCustomId('nick')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(100)
+    ),
+    new LabelBuilder().setLabel('На какой должности находитесь').setTextInputComponent(
+      new TextInputBuilder()
+        .setCustomId('position')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(100)
+    ),
+    new LabelBuilder().setLabel('Сколько дней на должности').setTextInputComponent(
+      new TextInputBuilder()
+        .setCustomId('days')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(40)
+    ),
+    new LabelBuilder()
+      .setLabel('Скриншот активности (звёзды)')
+      .setDescription('Перетащите изображение в это поле')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('screenshot')
+          .setMinValues(1)
+          .setMaxValues(1)
+          .setRequired(true)
+          .setFileTypes('image')
+      )
+  )
+  await interaction.showModal(modal)
+}
+
+async function handlePromotionSubmit(interaction) {
+  const guild = interaction.guild
+  const channel = findPromotionChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return interaction.reply({ content: 'Канал «отправить-на-повышение» не найден.', ephemeral: true })
+  }
+
+  const nick = interaction.fields.getTextInputValue('nick').trim()
+  const position = interaction.fields.getTextInputValue('position').trim()
+  const days = interaction.fields.getTextInputValue('days').trim()
+
+  const files = []
+  const uploaded = interaction.fields.getUploadedFiles('screenshot')
+  const attachment = uploaded?.first?.()
+  if (attachment?.url) {
+    try {
+      const response = await fetch(attachment.url)
+      if (response.ok) {
+        const buffer = Buffer.from(await response.arrayBuffer())
+        if (buffer.length && buffer.length <= 24 * 1024 * 1024) {
+          files.push(new AttachmentBuilder(buffer, { name: attachment.name || `promo-${Date.now()}.png` }))
+        }
+      }
+    } catch {}
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('Заявка на повышение')
+    .setAuthor({
+      name: interaction.user.tag || interaction.user.username,
+      iconURL: interaction.user.displayAvatarURL?.({ size: 128 })
+    })
+    .addFields(
+      { name: 'Игровой никнейм', value: nick || '—', inline: true },
+      { name: 'Должность', value: position || '—', inline: true },
+      { name: 'Дней на должности', value: days || '—', inline: true }
+    )
+    .setTimestamp()
+  if (files.length) embed.setImage(`attachment://${files[0].name}`)
+
+  const payload = { embeds: [embed] }
+  if (files.length) payload.files = files
+  const message = await channel.send(payload)
+
+  const record = promotions.add({
+    guildId: guild.id,
+    userId: interaction.user.id,
+    username: interaction.user.tag || interaction.user.username,
+    nick,
+    position,
+    days,
+    screenshotUrl: files.length ? message.attachments.first()?.url || '' : '',
+    createdAt: new Date().toISOString(),
+    channelId: channel.id,
+    messageId: message.id
+  })
+
+  log('info', 'application', `Заявка на повышение от ${interaction.user.tag || interaction.user.username}`, {
+    guildId: guild.id,
+    position,
+    days,
+    id: record.id
+  })
+  push()
+
+  return interaction.reply({ content: '✅ Заявка на повышение отправлена.', ephemeral: true })
+}
+
+function getPromotions() {
+  const guild = currentGuild()
+  const guildId = guild?.id || ''
+  try {
+    const entries = promotions.list(guildId)
+    const users = stats.summarize().users || []
+    const voiceMap = new Map(users.map(user => [user.userId, user.voice]))
+    const hireMap = new Map(hires.stats(guildId).map(row => [row.userId, row]))
+    const now = Date.now()
+    const weekMs = now - 7 * 86_400_000
+    const monthMs = now - 30 * 86_400_000
+    const reports = reportsFor(guildId)
+    const summaries = {}
+
+    for (const entry of entries) {
+      const userId = entry.userId
+      if (!userId || summaries[userId]) continue
+      const reportStats = { week: 0, month: 0, all: 0 }
+      for (const report of reports) {
+        if (String(report.userId) !== String(userId)) continue
+        const time = new Date(report.createdAt).getTime()
+        if (Number.isNaN(time)) continue
+        reportStats.all += 1
+        if (time >= monthMs) reportStats.month += 1
+        if (time >= weekMs) reportStats.week += 1
+      }
+      const hire = hireMap.get(userId) || { week: 0, month: 0, all: 0 }
+      const voice = voiceMap.get(userId) || { week: 0, month: 0, all: 0 }
+      summaries[userId] = {
+        reports: reportStats,
+        hires: {
+          week: Number(hire.week) || 0,
+          month: Number(hire.month) || 0,
+          all: Number(hire.all) || 0
+        },
+        voice: {
+          week: Number(voice.week) || 0,
+          month: Number(voice.month) || 0,
+          all: Number(voice.all) || 0
+        }
+      }
+    }
+
+    return { ok: true, entries, summaries }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error), entries: [], summaries: {} }
+  }
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -2695,6 +2922,8 @@ module.exports = {
   getDepartmentConfig,
   saveDepartmentConfig,
   publishDepartmentPanel,
+  publishPromotionPanel,
+  getPromotions,
   getStats,
   isRunning,
   waitReady,

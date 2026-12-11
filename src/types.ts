@@ -181,6 +181,34 @@ export type DepartmentsPayload = {
   departments: DepartmentConfig[]
 }
 
+export type PromotionEntry = {
+  id: string
+  guildId: string
+  userId: string
+  username: string
+  nick: string
+  position: string
+  days: string
+  screenshotUrl: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  channelId: string
+  messageId: string
+}
+
+export type PromotionSummary = {
+  reports: { week: number; month: number; all: number }
+  hires: { week: number; month: number; all: number }
+  voice: { week: number; month: number; all: number }
+}
+
+export type PromotionsPayload = {
+  ok: boolean
+  error?: string
+  entries: PromotionEntry[]
+  summaries: Record<string, PromotionSummary>
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -289,6 +317,8 @@ export type FoxBridge = {
     departments: DepartmentConfig[]
   }) => Promise<ActionResult & { channelId?: string; threadsChannelId?: string; departments?: DepartmentConfig[] }>
   publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
+  getPromotions: () => Promise<PromotionsPayload>
+  publishPromotionPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

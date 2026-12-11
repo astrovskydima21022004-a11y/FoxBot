@@ -31,6 +31,7 @@ import {
   Building2,
   CalendarDays,
   ClipboardCheck,
+  TrendingUp,
 } from 'lucide-react'
 import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
 import Applications from './pages/Applications'
@@ -39,10 +40,11 @@ import Announcements from './pages/Announcements'
 import Statistics from './pages/Statistics'
 import Hires from './pages/Hires'
 import Departments from './pages/Departments'
+import Promotions from './pages/Promotions'
 import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'hires' | 'departments' | 'logs'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'hires' | 'departments' | 'promotions' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -53,6 +55,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'reports', label: 'Отчёты', hint: 'Отчёты о событиях', icon: FileText },
   { id: 'hires', label: 'Кадровый аудит', hint: 'Приём в семью и журнал', icon: ClipboardCheck },
   { id: 'departments', label: 'Отделы', hint: 'Кнопки выбора отдела и формы', icon: Building2 },
+  { id: 'promotions', label: 'Повышения', hint: 'Заявки на повышение и сводка по человеку', icon: TrendingUp },
   { id: 'announcements', label: 'Объявления', hint: 'Отправка важных объявлений', icon: Send },
   { id: 'statistics', label: 'Статистика', hint: 'Активность участников', icon: BarChart3 },
   { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
@@ -1323,6 +1326,7 @@ export default function App() {
                   {tab === 'reports' && <Reports state={state} />}
                   {tab === 'hires' && <Hires guild={guild} />}
                   {tab === 'departments' && <Departments guild={guild} />}
+                  {tab === 'promotions' && <Promotions guild={guild} />}
                   {tab === 'announcements' && <Announcements state={state} guild={guild} />}
                   {tab === 'statistics' && <Statistics guild={guild} />}
                   {tab === 'logs' && <Logs state={state} />}

@@ -22,6 +22,8 @@ const {
   getDepartmentConfig,
   saveDepartmentConfig,
   publishDepartmentPanel,
+  publishPromotionPanel,
+  getPromotions,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -671,6 +673,28 @@ ipcMain.handle('departments:panel:publish', async () => {
     }
   }
   return publishDepartmentPanel()
+})
+
+ipcMain.handle('promotions:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/promotions', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error), entries: [], summaries: {} }
+    }
+  }
+  return getPromotions()
+})
+
+ipcMain.handle('promotions:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/promotions/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishPromotionPanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

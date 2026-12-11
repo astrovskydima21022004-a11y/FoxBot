@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ClipboardList,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  TrendingUp,
+  Upload,
+  UserCheck,
+  Volume2,
+} from 'lucide-react'
+import { bridge, type GuildData, type PromotionEntry, type PromotionsPayload } from '../types'
+
+const PERIODS: { id: 'week' | 'month' | 'all'; label: string }[] = [
+  { id: 'week', label: 'неделя' },
+  { id: 'month', label: 'месяц' },
+  { id: 'all', label: 'всё время' },
+]
+
+function fmtDuration(ms: number) {
+  const value = Math.max(0, Number(ms) || 0)
+  if (value < 60_000) return value > 0 ? '< 1 мин' : '0 мин'
+  const totalMin = Math.round(value / 60_000)
+  const hours = Math.floor(totalMin / 60)
+  const minutes = totalMin % 60
+  if (hours <= 0) return `${minutes} мин`
+  if (minutes === 0) return `${hours} ч`
+  return `${hours} ч ${minutes} мин`
+}
+
+function fmtDate(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+export default function Promotions({ guild }: { guild: GuildData }) {
+  const api = bridge()
+  const [data, setData] = useState<PromotionsPayload | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [publishMessage, setPublishMessage] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!api) return
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.getPromotions()
+      if (!result?.ok) {
+        setError(result?.error || 'Не удалось загрузить заявки')
+        setData({ ok: false, entries: [], summaries: {} })
+        return
+      }
+      setData(result)
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
+    } finally {
+      setLoading(false)
+    }
+  }, [api])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const entries = data?.entries ?? []
+  const selected = useMemo(
+    () => entries.find(entry => entry.id === selectedId) || entries[0] || null,
+    [entries, selectedId]
+  )
+  const summary = selected ? data?.summaries?.[selected.userId] : null
+  const member = selected ? guild.members.find(item => item.id === selected.userId) : null
+
+  async function publish() {
+    if (!api) return
+    setPublishing(true)
+    setPublishMessage(null)
+    try {
+      const result = await api.publishPromotionPanel()
+      setPublishMessage(
+        result.ok ? 'Панель опубликована в канале повышений' : result.error || 'Не удалось опубликовать'
+      )
+    } catch (caught) {
+      setPublishMessage(String((caught as Error)?.message || caught))
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  return (
+    <div className="fox-rise flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="size-3.5 text-[color:var(--fox-accent)]" />
+          <h3 className="text-[12px] font-bold">Повышения</h3>
+        </div>
+        <span className="text-[9px] text-white/30">заявки из канала «отправить-на-повышение»</span>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="fox-btn fox-btn-ghost ml-auto flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
+        >
+          {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          Обновить
+        </button>
+        <button
+          type="button"
+          onClick={() => void publish()}
+          disabled={publishing}
+          className="fox-btn fox-btn-ghost flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
+        >
+          {publishing ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+          Опубликовать панель
+        </button>
+      </div>
+
+      {publishMessage && (
+        <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[10px] text-white/45">
+          {publishMessage}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-[9px] border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[10px] text-rose-200/80">
+          {error}
+        </div>
+      )}
+
+      <div className="grid gap-2.5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
+        <section className="panel p-3">
+          <div className="flex items-center gap-2 px-1">
+            <ClipboardList className="size-3.5 text-[color:var(--fox-accent)]" />
+            <h4 className="text-[11px] font-bold">Заявки</h4>
+            <span className="ml-auto font-mono text-[9px] text-white/30">{entries.length}</span>
+          </div>
+
+          <div className="mt-2 flex max-h-[calc(100vh-290px)] flex-col gap-1 overflow-y-auto pr-1">
+            {!entries.length && (
+              <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-6 text-center text-[10px] text-white/35">
+                Заявок пока нет. Опубликуйте панель и отправьте заявку через Discord.
+              </div>
+            )}
+            {entries.map(entry => {
+              const active = selected?.id === entry.id
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setSelectedId(entry.id)}
+                  className={`flex flex-col gap-0.5 rounded-[9px] border px-2.5 py-2 text-left transition-colors ${
+                    active
+                      ? 'border-[color:var(--fox-accent)]/35 bg-[color:var(--fox-accent)]/[0.07]'
+                      : 'border-white/[0.05] bg-white/[0.015] hover:border-white/[0.12] hover:bg-white/[0.03]'
+                  }`}
+                >
+                  <span className="truncate text-[10.5px] font-semibold text-white/85">{entry.nick || entry.username}</span>
+                  <span className="truncate text-[9px] text-white/40">
+                    {entry.position || 'должность не указана'} · {entry.days || '?'} дн.
+                  </span>
+                  <span className="font-mono text-[8px] text-white/25">{fmtDate(entry.createdAt)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className="panel p-4">
+          {!selected ? (
+            <div className="flex h-full min-h-[220px] items-center justify-center text-[10px] text-white/35">
+              Выберите заявку слева
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <UserCheck className="size-3.5 text-[color:var(--fox-accent)]" />
+                  <h4 className="text-[11px] font-bold">Анкета · {selected.nick || selected.username}</h4>
+                </div>
+                <span className="ml-auto font-mono text-[8.5px] text-white/25">{fmtDate(selected.createdAt)}</span>
+              </div>
+
+              <div className="mt-2.5 grid gap-1.5 sm:grid-cols-3">
+                <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-2.5 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.12em] text-white/30">Игровой ник</div>
+                  <div className="mt-0.5 truncate text-[11px] font-semibold text-white/85">{selected.nick || '—'}</div>
+                </div>
+                <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-2.5 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.12em] text-white/30">Должность</div>
+                  <div className="mt-0.5 truncate text-[11px] font-semibold text-white/85">{selected.position || '—'}</div>
+                </div>
+                <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-2.5 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.12em] text-white/30">Дней на должности</div>
+                  <div className="mt-0.5 truncate text-[11px] font-semibold text-white/85">{selected.days || '—'}</div>
+                </div>
+              </div>
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[9px] text-white/35">
+                <span>
+                  Discord: <span className="text-white/60">{member?.displayName || selected.username}</span>
+                </span>
+                {selected.screenshotUrl && (
+                  <a
+                    href={selected.screenshotUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sky-300/70 underline decoration-sky-400/30 hover:text-sky-200"
+                  >
+                    скриншот активности
+                  </a>
+                )}
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <div className="rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-2.5">
+                  <div className="flex items-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                    <MessageSquare className="size-3" /> Отчёты
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1">
+                    {PERIODS.map(item => (
+                      <div key={item.id} className="flex items-baseline justify-between gap-2">
+                        <span className="text-[9px] text-white/35">{item.label}</span>
+                        <span className="font-mono text-[11px] font-bold text-white/85">
+                          {summary?.reports?.[item.id] ?? 0}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-2.5">
+                  <div className="flex items-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                    <UserCheck className="size-3" /> Принял людей
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1">
+                    {PERIODS.map(item => (
+                      <div key={item.id} className="flex items-baseline justify-between gap-2">
+                        <span className="text-[9px] text-white/35">{item.label}</span>
+                        <span className="font-mono text-[11px] font-bold text-white/85">
+                          {summary?.hires?.[item.id] ?? 0}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-2.5">
+                  <div className="flex items-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                    <Volume2 className="size-3" /> В войсе
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1">
+                    {PERIODS.map(item => (
+                      <div key={item.id} className="flex items-baseline justify-between gap-2">
+                        <span className="text-[9px] text-white/35">{item.label}</span>
+                        <span className="font-mono text-[10px] font-bold text-white/85">
+                          {fmtDuration(summary?.voice?.[item.id] ?? 0)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {selected.screenshotUrl && (
+                <a href={selected.screenshotUrl} target="_blank" rel="noreferrer" className="mt-3 block">
+                  <img
+                    src={selected.screenshotUrl}
+                    alt="Скриншот активности"
+                    className="max-h-[260px] w-full rounded-[10px] border border-white/[0.08] object-contain"
+                  />
+                </a>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
