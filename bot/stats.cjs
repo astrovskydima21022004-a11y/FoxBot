@@ -141,11 +141,23 @@ function isInVoice(userId) {
 
 function summarize() {
   const now = Date.now()
-  const weekKey = dateKey(now - 7 * 86_400_000)
-  const monthKey = dateKey(now - 30 * 86_400_000)
+  const weekMs = now - 7 * 86_400_000
+  const monthMs = now - 30 * 86_400_000
+  const weekKey = dateKey(weekMs)
+  const monthKey = dateKey(monthMs)
   const users = []
   for (const [userId, user] of Object.entries(store.users)) {
     if (!user || typeof user !== 'object') continue
+    const session = store.sessions[userId]
+    let activeAll = 0
+    let activeWeek = 0
+    let activeMonth = 0
+    if (session) {
+      const at = Number(session.at) || now
+      activeAll = Math.max(0, now - at)
+      activeWeek = Math.max(0, now - Math.max(at, weekMs))
+      activeMonth = Math.max(0, now - Math.max(at, monthMs))
+    }
     users.push({
       userId,
       name: String(user.name || userId),
@@ -155,17 +167,22 @@ function summarize() {
         all: Number(user.messages?.total) || 0
       },
       voice: {
-        week: sumDays(user.voice?.days, weekKey),
-        month: sumDays(user.voice?.days, monthKey),
-        all: Number(user.voice?.total) || 0
+        week: sumDays(user.voice?.days, weekKey) + activeWeek,
+        month: sumDays(user.voice?.days, monthKey) + activeMonth,
+        all: (Number(user.voice?.total) || 0) + activeAll
       },
       lastSeen: Number(user.lastSeen) || 0
     })
   }
   users.sort((a, b) => b.messages.all - a.messages.all)
+  const activeSessions = Object.entries(store.sessions).map(([userId, session]) => ({
+    userId,
+    at: Number(session?.at) || now
+  }))
   return {
     users,
-    activeVoice: Object.keys(store.sessions).length,
+    activeVoice: activeSessions.length,
+    activeSessions,
     updatedAt: now
   }
 }

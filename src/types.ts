@@ -109,6 +109,7 @@ export type StatsPayload = {
   error?: string
   users: StatsUser[]
   activeVoice: number
+  activeSessions?: Array<{ userId: string; at: number }>
   updatedAt: number
 }
 

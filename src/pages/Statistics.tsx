@@ -63,13 +63,14 @@ export default function Statistics({ guild }: { guild: GuildData }) {
   const [metric, setMetric] = useState<Metric>('messages')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
+  const [nowTick, setNowTick] = useState(() => Date.now())
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!api) {
       setError('Мост приложения недоступен')
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     setError(null)
     try {
       const result = await api.getStats()
@@ -82,7 +83,7 @@ export default function Statistics({ guild }: { guild: GuildData }) {
     } catch (caught) {
       setError(String((caught as Error)?.message || caught))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [api])
 
@@ -90,12 +91,38 @@ export default function Statistics({ guild }: { guild: GuildData }) {
     void load()
   }, [load])
 
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    const timer = setInterval(() => void load(true), 10_000)
+    return () => clearInterval(timer)
+  }, [load])
+
   const memberMap = useMemo(() => new Map(guild.members.map(member => [member.id, member])), [guild])
   const users = data?.users ?? []
 
+  const activeMap = useMemo(
+    () => new Map((data?.activeSessions ?? []).map(session => [session.userId, session.at])),
+    [data]
+  )
+
+  const liveVoicePeriod = useCallback(
+    (user: StatsUser, target: Period) => {
+      let ms = user.voice[target]
+      if (activeMap.has(user.userId)) {
+        ms += Math.max(0, nowTick - (data?.updatedAt || nowTick))
+      }
+      return ms
+    },
+    [activeMap, nowTick, data]
+  )
+
   const valueOf = useCallback(
-    (user: StatsUser) => (metric === 'messages' ? user.messages[period] : user.voice[period]),
-    [metric, period]
+    (user: StatsUser) => (metric === 'messages' ? user.messages[period] : liveVoicePeriod(user, period)),
+    [metric, period, liveVoicePeriod]
   )
 
   const top = useMemo(() => {
@@ -129,7 +156,7 @@ export default function Statistics({ guild }: { guild: GuildData }) {
   const maxValue = top.length ? valueOf(top[0]) : 1
 
   function renderValue(user: StatsUser) {
-    return metric === 'messages' ? fmtNumber(user.messages[period]) : fmtDuration(user.voice[period])
+    return metric === 'messages' ? fmtNumber(user.messages[period]) : fmtDuration(liveVoicePeriod(user, period))
   }
 
   function avatarOf(userId: string) {
@@ -346,7 +373,7 @@ export default function Statistics({ guild }: { guild: GuildData }) {
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                   {PERIODS.map(item => (
                     <div key={item.id} className="rounded-[7px] bg-white/[0.03] px-1.5 py-1 text-center">
-                      <div className="font-mono text-[11px] font-bold text-white/85">{fmtDuration(profile.voice[item.id])}</div>
+                      <div className="font-mono text-[11px] font-bold text-white/85">{fmtDuration(liveVoicePeriod(profile, item.id))}</div>
                       <div className="text-[8px] text-white/35">{item.label}</div>
                     </div>
                   ))}
