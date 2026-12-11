@@ -77,6 +77,7 @@ export type ApplicationApproveDm = {
   text: string
   text2: string
   images: Array<{ name: string; data: string }>
+  images2: Array<{ name: string; data: string }>
 }
 
 export type ApplicationConfig = {

@@ -50,6 +50,7 @@ const DEFAULT_APPROVE_DM: ApplicationApproveDm = {
   text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!',
   text2: '',
   images: [],
+  images2: [],
 }
 
 const DM_TOOL_CLASS =
@@ -300,6 +301,8 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   const dmFileRef = useRef<HTMLInputElement>(null)
   const dmKey: 'text' | 'text2' = dmPart === 1 ? 'text' : 'text2'
   const dmValue = draft.approveDm[dmKey] || ''
+  const dmImagesKey: 'images' | 'images2' = dmPart === 1 ? 'images' : 'images2'
+  const dmImages = draft.approveDm[dmImagesKey] || []
 
   function dmSetText(value: string) {
     setDraft(current => ({ ...current, approveDm: { ...current.approveDm, [dmKey]: value } }))
@@ -383,7 +386,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   }
 
   function dmAddImages(list: FileList | File[]) {
-    const current = draft.approveDm.images || []
+    const current = dmImages
     const files = Array.from(list)
       .filter(file => file.type.startsWith('image/'))
       .slice(0, Math.max(0, 4 - current.length))
@@ -396,7 +399,10 @@ export default function Applications({ state, guild }: { state: BotState; guild:
           ...state,
           approveDm: {
             ...state.approveDm,
-            images: [...(state.approveDm.images || []), { name: file.name || `image-${Date.now()}.png`, data }].slice(0, 4)
+            [dmImagesKey]: [
+              ...(state.approveDm[dmImagesKey] || []),
+              { name: file.name || `image-${Date.now()}.png`, data }
+            ].slice(0, 4)
           }
         }))
         setNotice(null)
@@ -410,7 +416,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
       ...state,
       approveDm: {
         ...state.approveDm,
-        images: (state.approveDm.images || []).filter((_, itemIndex) => itemIndex !== index)
+        [dmImagesKey]: (state.approveDm[dmImagesKey] || []).filter((_, itemIndex) => itemIndex !== index)
       }
     }))
   }
@@ -765,9 +771,9 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                   }}
                 />
 
-                {dmPart === 1 && draft.approveDm.images?.length > 0 && (
+                {dmImages.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {draft.approveDm.images.map((image, index) => (
+                    {dmImages.map((image, index) => (
                       <div
                         key={`${image.name}-${index}`}
                         className="group relative overflow-hidden rounded-[8px] border border-white/[0.08]"
@@ -852,7 +858,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                 </div>
                 <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">
                   Подстановки: {'{фио}'} — ФИО или ник из анкеты, {'{ник}'}, {'{сервер}'} — название сервера.
-                  Картинки — до 4: приложатся к сообщению, в «Красивом» первая станет обложкой. Крупный текст — кнопки H1–H3.
+                  Картинки — до 4 на каждое сообщение: в «Красивом» первая станет обложкой. Крупный текст — кнопки H1–H3.
                 </div>
               </>
             )}

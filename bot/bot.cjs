@@ -109,7 +109,8 @@ function normalizeApproveDm(input) {
       : DEFAULT_APPROVE_DM.color,
     text: String(raw.text ?? DEFAULT_APPROVE_DM.text).slice(0, 4000),
     text2: String(raw.text2 ?? '').slice(0, 4000),
-    images: normalizeDmImages(raw.images)
+    images: normalizeDmImages(raw.images),
+    images2: normalizeDmImages(raw.images2)
   }
 }
 
@@ -1886,9 +1887,12 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
   if (!user) return
   const text = fillDmPlaceholders(dm.text, { nick, guild })
   const text2 = fillDmPlaceholders(dm.text2 || '', { nick, guild }).trim()
-  const files = (dm.images || []).map(
-    (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
-  )
+  const buildFiles = list =>
+    (list || []).map(
+      (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
+    )
+  const files = buildFiles(dm.images)
+  const files2 = buildFiles(dm.images2)
   try {
     if (dm.mode === 'embed') {
       const embed = new EmbedBuilder()
@@ -1898,9 +1902,11 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
       if (files.length) embed.setImage(`attachment://${files[0].name}`)
       await user.send({ embeds: [embed], files })
       if (text2) {
-        await user.send({
-          embeds: [new EmbedBuilder().setColor(normalizeHexColor(dm.color)).setDescription(text2)]
-        })
+        const embed2 = new EmbedBuilder()
+          .setColor(normalizeHexColor(dm.color))
+          .setDescription(text2)
+        if (files2.length) embed2.setImage(`attachment://${files2[0].name}`)
+        await user.send({ embeds: [embed2], files: files2 })
       }
     } else {
       const chunks = splitDmText(text)
@@ -1912,8 +1918,13 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
         }
       }
       if (text2) {
-        for (const chunk of splitDmText(text2)) {
-          await user.send(chunk)
+        const chunks2 = splitDmText(text2)
+        for (let index = 0; index < chunks2.length; index += 1) {
+          if (index === 0 && files2.length) {
+            await user.send({ content: chunks2[index], files: files2 })
+          } else {
+            await user.send(chunks2[index])
+          }
         }
       }
     }
