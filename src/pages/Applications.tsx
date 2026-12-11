@@ -10,7 +10,11 @@ import {
   Clock,
   Code2,
   EyeOff,
+  Heading1,
+  Heading2,
+  Heading3,
   Italic,
+  Image as ImageIcon,
   Link2,
   List,
   ListOrdered,
@@ -44,6 +48,7 @@ const DEFAULT_APPROVE_DM: ApplicationApproveDm = {
   title: 'Заявка одобрена',
   color: '#35c26b',
   text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!',
+  images: [],
 }
 
 const DM_TOOL_CLASS =
@@ -290,6 +295,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   }
 
   const dmAreaRef = useRef<HTMLTextAreaElement>(null)
+  const dmFileRef = useRef<HTMLInputElement>(null)
 
   function dmSetText(value: string) {
     setDraft(current => ({ ...current, approveDm: { ...current.approveDm, text: value } }))
@@ -370,6 +376,39 @@ export default function Applications({ state, guild }: { state: BotState; guild:
       area.focus()
       area.setSelectionRange(lineStart, lineStart + updated.length)
     })
+  }
+
+  function dmAddImages(list: FileList | File[]) {
+    const current = draft.approveDm.images || []
+    const files = Array.from(list)
+      .filter(file => file.type.startsWith('image/'))
+      .slice(0, Math.max(0, 4 - current.length))
+    for (const file of files) {
+      const reader = new FileReader()
+      reader.onload = () => {
+        const data = String(reader.result || '').split(',')[1] || ''
+        if (!data) return
+        setDraft(state => ({
+          ...state,
+          approveDm: {
+            ...state.approveDm,
+            images: [...(state.approveDm.images || []), { name: file.name || `image-${Date.now()}.png`, data }].slice(0, 4)
+          }
+        }))
+        setNotice(null)
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
+  function dmRemoveImage(index: number) {
+    setDraft(state => ({
+      ...state,
+      approveDm: {
+        ...state.approveDm,
+        images: (state.approveDm.images || []).filter((_, itemIndex) => itemIndex !== index)
+      }
+    }))
   }
 
   const publishPanel = async () => {
@@ -652,6 +691,16 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                     <EyeOff className="size-3.5" />
                   </button>
                   <span className="mx-0.5 w-px self-stretch bg-white/10" />
+                  <button type="button" title="Крупный текст" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('# ')} className={DM_TOOL_CLASS}>
+                    <Heading1 className="size-3.5" />
+                  </button>
+                  <button type="button" title="Средний текст" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('## ')} className={DM_TOOL_CLASS}>
+                    <Heading2 className="size-3.5" />
+                  </button>
+                  <button type="button" title="Мелкий заголовок" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('### ')} className={DM_TOOL_CLASS}>
+                    <Heading3 className="size-3.5" />
+                  </button>
+                  <span className="mx-0.5 w-px self-stretch bg-white/10" />
                   <button type="button" title="Цитата" onMouseDown={event => event.preventDefault()} onClick={() => dmLinePrefix('> ')} className={DM_TOOL_CLASS}>
                     <Quote className="size-3.5" />
                   </button>
@@ -668,7 +717,54 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                   <button type="button" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => dmApply('[', '](https://)', 'текст ссылки')} className={DM_TOOL_CLASS}>
                     <Link2 className="size-3.5" />
                   </button>
+                  <span className="mx-0.5 w-px self-stretch bg-white/10" />
+                  <button
+                    type="button"
+                    title="Добавить картинку"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => dmFileRef.current?.click()}
+                    className={`${DM_TOOL_CLASS} border-[color:var(--fox-accent)]/40 bg-[color:var(--fox-accent)]/10 text-[color:var(--fox-accent-soft)]`}
+                  >
+                    <ImageIcon className="size-3.5" />
+                  </button>
                 </div>
+
+                <input
+                  ref={dmFileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={event => {
+                    if (event.target.files) dmAddImages(event.target.files)
+                    event.target.value = ''
+                  }}
+                />
+
+                {draft.approveDm.images?.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {draft.approveDm.images.map((image, index) => (
+                      <div
+                        key={`${image.name}-${index}`}
+                        className="group relative overflow-hidden rounded-[8px] border border-white/[0.08]"
+                      >
+                        <img
+                          src={`data:image/png;base64,${image.data}`}
+                          alt={image.name}
+                          className="h-14 w-20 object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => dmRemoveImage(index)}
+                          className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-black/70 text-white/70 opacity-0 transition-opacity group-hover:opacity-100"
+                          title="Удалить"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {draft.approveDm.mode === 'embed' && (
                   <div className="mt-2 flex items-center gap-2">
@@ -733,6 +829,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                 </div>
                 <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">
                   Подстановки: {'{фио}'} — ФИО или ник из анкеты, {'{ник}'}, {'{сервер}'} — название сервера.
+                  Картинки — до 4: приложатся к сообщению, в «Красивом» первая станет обложкой. Крупный текст — кнопки H1–H3.
                 </div>
               </>
             )}

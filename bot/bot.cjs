@@ -83,6 +83,20 @@ function normalizeHexColor(value, fallback = 0x35c26b) {
   return match ? parseInt(match[1], 16) : fallback
 }
 
+function normalizeDmImages(input) {
+  return (Array.isArray(input) ? input : [])
+    .filter(item => item && typeof item.data === 'string' && item.data)
+    .slice(0, 4)
+    .map((item, index) => {
+      const fallback = `image-${index + 1}.png`
+      const name = String(item.name || fallback).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)
+      return {
+        name: name || fallback,
+        data: item.data.slice(0, 3_000_000)
+      }
+    })
+}
+
 function normalizeApproveDm(input) {
   const raw = input && typeof input === 'object' ? input : {}
   const color = String(raw.color || DEFAULT_APPROVE_DM.color).trim()
@@ -93,7 +107,8 @@ function normalizeApproveDm(input) {
     color: /^#?[0-9a-f]{6}$/i.test(color)
       ? (color.startsWith('#') ? color : `#${color}`).toLowerCase()
       : DEFAULT_APPROVE_DM.color,
-    text: String(raw.text ?? DEFAULT_APPROVE_DM.text).slice(0, 4000)
+    text: String(raw.text ?? DEFAULT_APPROVE_DM.text).slice(0, 4000),
+    images: normalizeDmImages(raw.images)
   }
 }
 
@@ -1869,16 +1884,25 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
   const user = member?.user
   if (!user) return
   const text = fillDmPlaceholders(dm.text, { nick, guild })
+  const files = (dm.images || []).map(
+    (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
+  )
   try {
     if (dm.mode === 'embed') {
       const embed = new EmbedBuilder()
         .setColor(normalizeHexColor(dm.color))
         .setDescription(text || 'Анкета одобрена.')
       if (dm.title) embed.setTitle(dm.title)
-      await user.send({ embeds: [embed] })
+      if (files.length) embed.setImage(`attachment://${files[0].name}`)
+      await user.send({ embeds: [embed], files })
     } else {
-      for (const chunk of splitDmText(text)) {
-        await user.send(chunk)
+      const chunks = splitDmText(text)
+      for (let index = 0; index < chunks.length; index += 1) {
+        if (index === 0 && files.length) {
+          await user.send({ content: chunks[index], files })
+        } else {
+          await user.send(chunks[index])
+        }
       }
     }
     log('info', 'application', `Отправлено ЛС: ${application.username || application.userId}`, {
