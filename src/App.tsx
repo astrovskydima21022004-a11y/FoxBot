@@ -1306,7 +1306,7 @@ export default function App() {
               ) : !guild ? (
                 <NoGuild />
               ) : (
-                <>
+                <div key={tab} className="fox-tab">
                   {tab === 'overview' && <Overview guild={guild} state={state} onTab={setTab} />}
                   {tab === 'members' && <MembersTab guild={guild} roleMap={roleMap} onRoles={setSelectedMemberId} />}
                   {tab === 'roles' && <RolesTab guild={guild} />}
@@ -1317,7 +1317,7 @@ export default function App() {
                   {tab === 'announcements' && <Announcements state={state} guild={guild} />}
                   {tab === 'statistics' && <Statistics guild={guild} />}
                   {tab === 'logs' && <Logs state={state} />}
-                </>
+                </div>
               )}
             </div>
           </main>

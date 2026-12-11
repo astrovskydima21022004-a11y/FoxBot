@@ -311,10 +311,90 @@ select {
   animation: fox-rise 0.32s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
+@keyframes fox-tab {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.994);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.fox-tab {
+  animation: fox-tab 0.4s cubic-bezier(0.22, 0.8, 0.28, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes fox-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fox-pop {
+  animation: fox-pop 0.24s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.panel {
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    background-color 0.3s ease,
+    transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.panel:hover {
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+}
+
+.fox-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.fox-input,
+.fox-select {
+  transition:
+    border-color 0.22s ease,
+    background-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.fox-input:focus,
+.fox-select:focus {
+  box-shadow: 0 0 0 3px rgba(255, 48, 82, 0.12);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fox-fade,
   .fox-rise,
+  .fox-tab,
+  .fox-pop,
   .fox-spin {
     animation: none;
+  }
+
+  .panel,
+  .fox-btn,
+  .fox-input,
+  .fox-select {
+    transition: none;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }

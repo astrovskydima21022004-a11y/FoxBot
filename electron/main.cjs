@@ -31,8 +31,49 @@ const APP_ICON = app.isPackaged
   : path.join(__dirname, '..', 'build', 'icon.ico')
 
 let mainWindow = null
+let splashWindow = null
 let lastState = null
 let remoteTimer = null
+
+function createSplash() {
+  splashWindow = new BrowserWindow({
+    width: 340,
+    height: 216,
+    frame: false,
+    resizable: false,
+    movable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    backgroundColor: '#0b0a10',
+    webPreferences: { contextIsolation: true, nodeIntegration: false }
+  })
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0b0a10;color:#e9e6ef;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:radial-gradient(120% 120% at 50% 0%,rgba(255,48,82,.18),transparent 62%),#0b0a10}
+.logo{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#ff3052,#ff7a9c);box-shadow:0 12px 34px rgba(255,48,82,.38);font-weight:800;font-size:26px;color:#fff;animation:pop .55s cubic-bezier(.2,.9,.2,1) both}
+.name{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;opacity:.92}
+.sub{font-size:10.5px;color:rgba(255,255,255,.42);letter-spacing:.04em}
+.bar{width:182px;height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.bar:after{content:'';position:absolute;inset:0;width:40%;border-radius:99px;background:linear-gradient(90deg,#ff3052,#ff9ab0);animation:run 1.15s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes run{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+@keyframes pop{from{transform:scale(.72);opacity:0}to{transform:scale(1);opacity:1}}
+</style></head>
+<body><div class="wrap">
+<div class="logo">F</div>
+<div class="name">FoxBot</div>
+<div class="bar"></div>
+<div class="sub">Запускаю приложение…</div>
+</div></body></html>`
+  splashWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+  splashWindow.once('ready-to-show', () => {
+    if (splashWindow) splashWindow.show()
+  })
+  splashWindow.on('closed', () => {
+    splashWindow = null
+  })
+}
 
 function tokenFile() {
   return path.join(app.getPath('userData'), 'bot-token.bin')
@@ -241,7 +282,15 @@ function createWindow() {
     }
   })
 
-  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.once('ready-to-show', () => {
+    setTimeout(() => {
+      if (splashWindow) {
+        splashWindow.close()
+        splashWindow = null
+      }
+      if (mainWindow) mainWindow.show()
+    }, 600)
+  })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) shell.openExternal(url)
@@ -261,6 +310,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   app.setAppUserModelId('ru.foxbot.launcher')
+  createSplash()
   createWindow()
   setTimeout(() => {
     if (readRemoteConfig()) startRemotePolling()
