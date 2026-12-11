@@ -2701,7 +2701,7 @@ async function saveDepartmentConfig(input = {}) {
       return { ok: false, error: `Канал ${label} не найден или не является текстовым.` }
     }
   }
-  const saved = departments.save({ channelId, threadsChannelId, departments: input?.departments })
+  const saved = departments.save({ channelId, threadsChannelId, departments: input?.departments, groups: input?.groups })
   return { ok: true, ...saved }
 }
 

@@ -7,11 +7,14 @@ import {
   Save,
   Trash2,
   Upload,
+  Users,
+  X,
 } from 'lucide-react'
 import {
   bridge,
   type DepartmentConfig,
   type DepartmentField,
+  type DepartmentGroup,
   type DepartmentsPayload,
   type GuildData,
 } from '../types'
@@ -25,6 +28,9 @@ export default function Departments({ guild }: { guild: GuildData }) {
   const [channelId, setChannelId] = useState('')
   const [threadsChannelId, setThreadsChannelId] = useState('')
   const [departments, setDepartments] = useState<DepartmentConfig[]>([])
+  const [groups, setGroups] = useState<DepartmentGroup[]>([])
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null)
+  const [pickerGroupId, setPickerGroupId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
@@ -35,6 +41,9 @@ export default function Departments({ guild }: { guild: GuildData }) {
     () => guild.roles.filter(role => role.id !== guild.id && !role.managed),
     [guild]
   )
+  const roleMap = useMemo(() => new Map(roles.map(role => [role.id, role])), [roles])
+  const assignedRoles = useMemo(() => new Set(groups.flatMap(group => group.roleIds)), [groups])
+  const freeRoles = useMemo(() => roles.filter(role => !assignedRoles.has(role.id)), [roles, assignedRoles])
 
   const load = useCallback(async () => {
     if (!api) return
@@ -55,6 +64,7 @@ export default function Departments({ guild }: { guild: GuildData }) {
           fields: department.fields.map(field => ({ ...field }))
         }))
       )
+      setGroups((result.groups || []).map(group => ({ ...group, roleIds: [...group.roleIds] })))
     } catch (caught) {
       setError(String((caught as Error)?.message || caught))
     } finally {
@@ -140,12 +150,57 @@ export default function Departments({ guild }: { guild: GuildData }) {
     setSavedMessage(null)
   }
 
+  function addGroup() {
+    setGroups(prev => {
+      if (prev.length >= 30) return prev
+      return [...prev, { id: `group_${Date.now()}`, name: 'Новый отдел', roleIds: [] }]
+    })
+    setSavedMessage(null)
+  }
+
+  function removeGroup(id: string) {
+    setGroups(prev => prev.filter(group => group.id !== id))
+    setSavedMessage(null)
+  }
+
+  function renameGroup(id: string, name: string) {
+    setGroups(prev => prev.map(group => (group.id === id ? { ...group, name } : group)))
+    setSavedMessage(null)
+  }
+
+  function addRoleToGroup(id: string, roleId: string) {
+    setGroups(prev =>
+      prev.map(group => ({
+        ...group,
+        roleIds:
+          group.id === id
+            ? group.roleIds.includes(roleId)
+              ? group.roleIds
+              : [...group.roleIds, roleId]
+            : group.roleIds.filter(value => value !== roleId)
+      }))
+    )
+    setSavedMessage(null)
+  }
+
+  function removeRoleFromGroup(id: string, roleId: string) {
+    setGroups(prev =>
+      prev.map(group =>
+        group.id === id ? { ...group, roleIds: group.roleIds.filter(value => value !== roleId) } : group
+      )
+    )
+    setSavedMessage(null)
+  }
+
+  const membersOfGroup = (group: DepartmentGroup) =>
+    guild.members.filter(member => member.roles.some(roleId => group.roleIds.includes(roleId)))
+
   async function save() {
     if (!api) return
     setSaving(true)
     setSavedMessage(null)
     try {
-      const result = await api.saveDepartmentConfig({ channelId, threadsChannelId, departments })
+      const result = await api.saveDepartmentConfig({ channelId, threadsChannelId, departments, groups })
       if (!result.ok) {
         setSavedMessage(result.error || 'Не удалось сохранить')
         return
@@ -199,6 +254,151 @@ export default function Departments({ guild }: { guild: GuildData }) {
           {error}
         </div>
       )}
+
+      <section className="panel p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Users className="size-3.5 text-[color:var(--fox-accent)]" />
+          <h4 className="text-[11px] font-bold">Состав отделов</h4>
+          <span className="text-[8.5px] text-white/30">роли и люди, которые в них состоят</span>
+          <button
+            type="button"
+            onClick={addGroup}
+            disabled={groups.length >= 30}
+            className="fox-btn fox-btn-ghost ml-auto flex h-7 items-center gap-1 px-2 text-[9px] disabled:opacity-40"
+          >
+            <Plus className="size-3" /> Отдел
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="fox-btn fox-btn-primary flex h-7 items-center gap-1 px-2 text-[9px] disabled:opacity-50"
+          >
+            {saving ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
+            Сохранить состав
+          </button>
+          {savedMessage && <span className="text-[8.5px] text-emerald-200/70">{savedMessage}</span>}
+        </div>
+
+        <div className="mt-2 flex flex-col gap-1.5">
+          {!groups.length && (
+            <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-5 text-center text-[10px] text-white/35">
+              Отделов нет — нажмите «Отдел», чтобы добавить.
+            </div>
+          )}
+          {groups.map(group => {
+            const members = membersOfGroup(group)
+            return (
+              <div key={group.id} className="rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    value={group.name}
+                    onChange={event => renameGroup(group.id, event.target.value)}
+                    maxLength={60}
+                    className="fox-input h-7 w-[190px] px-2 text-[10px] font-semibold"
+                  />
+                  <span className="text-[8.5px] text-white/30">
+                    ролей: {group.roleIds.length} · участников: {members.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPickerGroupId(pickerGroupId === group.id ? null : group.id)}
+                    className="ml-auto rounded-[7px] border border-white/[0.08] px-2 py-1 text-[8.5px] font-semibold text-white/45 hover:text-white"
+                  >
+                    + роль
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenGroupId(openGroupId === group.id ? null : group.id)}
+                    className="rounded-[7px] border border-white/[0.08] px-2 py-1 text-[8.5px] font-semibold text-white/45 hover:text-white"
+                  >
+                    {openGroupId === group.id ? 'скрыть' : 'люди'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeGroup(group.id)}
+                    className="rounded-[7px] border border-white/[0.08] p-1 text-white/35 hover:text-rose-300"
+                    title="Удалить отдел"
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {group.roleIds.map(roleId => {
+                    const role = roleMap.get(roleId)
+                    const count = guild.members.filter(member => member.roles.includes(roleId)).length
+                    return (
+                      <span
+                        key={roleId}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[8.5px] text-white/65"
+                      >
+                        <span className="size-1.5 rounded-full" style={{ background: role?.color || '#8b8b8b' }} />
+                        {role?.name || roleId}
+                        <span className="font-mono text-[7.5px] text-white/30">{count}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeRoleFromGroup(group.id, roleId)}
+                          className="text-white/30 hover:text-rose-300"
+                          title="Убрать роль из отдела"
+                        >
+                          <X className="size-2.5" />
+                        </button>
+                      </span>
+                    )
+                  })}
+                  {!group.roleIds.length && <span className="text-[8.5px] text-white/25">Роли не назначены</span>}
+                </div>
+
+                {pickerGroupId === group.id && (
+                  <div className="mt-1.5 max-h-40 overflow-y-auto rounded-[8px] border border-white/[0.06] bg-black/20 p-1">
+                    {!freeRoles.length && (
+                      <div className="px-2 py-1 text-[8.5px] text-white/25">Все роли уже распределены по отделам</div>
+                    )}
+                    {freeRoles.map(role => (
+                      <button
+                        key={role.id}
+                        type="button"
+                        onClick={() => addRoleToGroup(group.id, role.id)}
+                        className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[9px] text-white/60 hover:bg-white/[0.05] hover:text-white/90"
+                      >
+                        <span className="size-1.5 rounded-full" style={{ background: role.color }} />
+                        {role.name}
+                        <Plus className="ml-auto size-3 text-white/30" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {openGroupId === group.id && (
+                  <div className="mt-1.5 max-h-44 overflow-y-auto rounded-[8px] border border-white/[0.06] bg-black/20 p-1.5">
+                    {!members.length && (
+                      <div className="px-1 py-1 text-[8.5px] text-white/25">
+                        В отделе нет участников с этими ролями
+                      </div>
+                    )}
+                    {members.slice(0, 60).map(member => {
+                      const memberRoles = member.roles
+                        .map(roleId => roleMap.get(roleId)?.name)
+                        .filter(Boolean)
+                        .join(', ')
+                      return (
+                        <div key={member.id} className="flex items-center gap-2 px-1 py-0.5 text-[9px]">
+                          <span className="truncate text-white/70">{member.displayName}</span>
+                          <span className="truncate text-[8px] text-white/30">{memberRoles}</span>
+                        </div>
+                      )
+                    })}
+                    {members.length > 60 && (
+                      <div className="px-1 text-[8px] text-white/25">и ещё {members.length - 60}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
 
       <div className="flex flex-wrap items-end gap-2 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
         <div className="min-w-[220px] flex-1">

@@ -184,6 +184,12 @@ export type DepartmentConfig = {
   fields: DepartmentField[]
 }
 
+export type DepartmentGroup = {
+  id: string
+  name: string
+  roleIds: string[]
+}
+
 export type DepartmentsPayload = {
   ok: boolean
   error?: string
@@ -191,6 +197,7 @@ export type DepartmentsPayload = {
   threadsChannelId?: string
   panel?: { channelId: string; messageId: string } | null
   departments: DepartmentConfig[]
+  groups: DepartmentGroup[]
 }
 
 export type PromotionEntry = {
@@ -375,7 +382,8 @@ export type FoxBridge = {
     channelId?: string
     threadsChannelId?: string
     departments: DepartmentConfig[]
-  }) => Promise<ActionResult & { channelId?: string; threadsChannelId?: string; departments?: DepartmentConfig[] }>
+    groups?: DepartmentGroup[]
+  }) => Promise<ActionResult & { channelId?: string; threadsChannelId?: string; departments?: DepartmentConfig[]; groups?: DepartmentGroup[] }>
   publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
   getPromotions: () => Promise<PromotionsPayload>
   getPromotionScreenshot: (id: string) => Promise<PromotionScreenshotPayload>

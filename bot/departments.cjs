@@ -30,8 +30,44 @@ const DEFAULT_DEPARTMENTS = [
   }
 ]
 
+const DEFAULT_GROUPS = [
+  { id: 'recruit', name: 'Recruit Fox', roleIds: [] },
+  { id: 'black', name: 'Black Fox', roleIds: [] }
+]
+
+function normalizeGroups(input) {
+  const list = Array.isArray(input) ? input.slice(0, 30) : []
+  const result = []
+  const seenIds = new Set()
+  const usedRoles = new Set()
+  for (const raw of list) {
+    const name = String(raw?.name || '').trim().slice(0, 60)
+    if (!name) continue
+    let id = String(raw?.id || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 32)
+    if (!id || seenIds.has(id)) id = `group${result.length}_${Math.random().toString(36).slice(2, 6)}`
+    seenIds.add(id)
+    const roleIds = []
+    for (const roleId of Array.isArray(raw?.roleIds) ? raw.roleIds : []) {
+      const value = String(roleId || '')
+      if (!/^\d{5,}$/.test(value) || usedRoles.has(value) || roleIds.includes(value)) continue
+      roleIds.push(value)
+      usedRoles.add(value)
+      if (roleIds.length >= 60) break
+    }
+    result.push({ id, name, roleIds })
+  }
+  return result
+}
+
+function defaultGroups() {
+  return DEFAULT_GROUPS.map(group => ({ ...group, roleIds: [] }))
+}
+
 let filePath = ''
-let store = { channelId: '', threadsChannelId: '', panel: null, departments: [] }
+let store = { channelId: '', threadsChannelId: '', panel: null, departments: [], groups: [] }
 let dirty = false
 let timer = null
 let initialized = false
@@ -85,7 +121,8 @@ function defaults() {
     channelId: '',
     threadsChannelId: '',
     panel: null,
-    departments: DEFAULT_DEPARTMENTS.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) }))
+    departments: DEFAULT_DEPARTMENTS.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) })),
+    groups: defaultGroups()
   }
 }
 
@@ -112,7 +149,8 @@ function init(dir) {
         channelId: String(raw.channelId || ''),
         threadsChannelId: String(raw.threadsChannelId || ''),
         panel: raw.panel && typeof raw.panel === 'object' ? raw.panel : null,
-        departments: normalizeDepartments(raw.departments)
+        departments: normalizeDepartments(raw.departments),
+        groups: normalizeGroups(raw.groups)
       }
     } else {
       store = defaults()
@@ -121,6 +159,7 @@ function init(dir) {
     store = defaults()
   }
   if (!store.departments.length) store.departments = defaults().departments
+  if (!store.groups.length) store.groups = defaultGroups()
   dirty = true
   flush()
   timer = setInterval(flush, 15_000)
@@ -132,7 +171,8 @@ function get() {
     channelId: store.channelId || '',
     threadsChannelId: store.threadsChannelId || '',
     panel: store.panel || null,
-    departments: store.departments.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) }))
+    departments: store.departments.map(item => ({ ...item, fields: item.fields.map(field => ({ ...field })) })),
+    groups: (store.groups || []).map(group => ({ ...group, roleIds: [...group.roleIds] }))
   }
 }
 
@@ -141,6 +181,7 @@ function save(patch = {}) {
   if (patch.channelId !== undefined) next.channelId = String(patch.channelId || '')
   if (patch.threadsChannelId !== undefined) next.threadsChannelId = String(patch.threadsChannelId || '')
   if (Array.isArray(patch.departments)) next.departments = normalizeDepartments(patch.departments)
+  if (Array.isArray(patch.groups)) next.groups = normalizeGroups(patch.groups)
   store = { ...next, panel: store.panel }
   dirty = true
   flush()
