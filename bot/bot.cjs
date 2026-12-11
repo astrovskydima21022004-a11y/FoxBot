@@ -1504,6 +1504,7 @@ async function handleInteraction(interaction) {
     if (interaction.customId === 'apply:start') return startApplicationSession(interaction)
     if (interaction.customId.startsWith('apply:next:')) return continueApplicationSession(interaction)
     if (interaction.customId === 'report:open') return openReportPicker(interaction)
+    if (interaction.customId === 'hire:open') return showHireModal(interaction)
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
@@ -1529,6 +1530,11 @@ async function handleInteraction(interaction) {
   if (interaction.isModalSubmit() && interaction.customId.startsWith('report:modal:')) {
     log('info', 'interaction', `Отправлен отчёт (${user})`)
     return handleReportSubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'hire:modal') {
+    log('info', 'interaction', `Кадровый аудит: отчёт (${user})`)
+    return handleHireSubmit(interaction)
   }
 }
 
@@ -1978,11 +1984,226 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
   return { ok: true, messageId: message.id, channelId: channel.id }
 }
 
+const DEFAULT_HIRE_FIELDS = [
+  { id: 'recruiterNick', role: 'recruiter', label: 'Ваш игровой ник', type: 'text', required: true, max: 100 },
+  { id: 'hireeNick', role: 'hiree', label: 'Игровой ник кого приняли', type: 'text', required: true, max: 100 },
+  { id: 'screenshot', role: 'file', label: 'Скриншот', type: 'file', required: true }
+]
+
+function normalizeHireFields(input) {
+  const list = Array.isArray(input) ? input.slice(0, 5) : []
+  const result = []
+  for (const raw of list) {
+    const role = ['recruiter', 'hiree', 'file', 'extra'].includes(raw?.role) ? raw.role : 'extra'
+    const label = String(raw?.label || '').trim().slice(0, 45)
+    if (!label) continue
+    const item = {
+      id: String(raw?.id || crypto.randomUUID()),
+      role,
+      label,
+      type: role === 'file' ? 'file' : 'text',
+      required: raw?.required !== false
+    }
+    if (item.type === 'text') item.max = Math.min(1000, Math.max(10, Number(raw?.max) || 100))
+    result.push(item)
+  }
+  const hasRecruiter = result.some(item => item.role === 'recruiter')
+  const hasHiree = result.some(item => item.role === 'hiree')
+  const hasFile = result.some(item => item.role === 'file')
+  const base = []
+  if (!hasRecruiter) base.push({ ...DEFAULT_HIRE_FIELDS[0] })
+  if (!hasHiree) base.push({ ...DEFAULT_HIRE_FIELDS[1] })
+  if (!hasFile) base.push({ ...DEFAULT_HIRE_FIELDS[2] })
+  const fields = [...base, ...result]
+  return fields.length ? fields.slice(0, 5) : DEFAULT_HIRE_FIELDS.map(field => ({ ...field }))
+}
+
+function getHireConfig() {
+  const meta = hires.getMeta()
+  const fields = normalizeHireFields(Array.isArray(meta.fields) && meta.fields.length ? meta.fields : DEFAULT_HIRE_FIELDS)
+  return { channelId: String(meta.panelChannelId || ''), fields }
+}
+
+async function saveHireConfig(input) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const fields = normalizeHireFields(input?.fields)
+  const channelId = String(input?.channelId || '')
+  if (channelId) {
+    const channel =
+      guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+    if (!channel || !channel.isTextBased?.()) {
+      return { ok: false, error: 'Выбранный канал не найден или не является текстовым.' }
+    }
+  }
+  hires.setMeta({ fields, panelChannelId: channelId })
+  return { ok: true, config: getHireConfig() }
+}
+
+function findHireAuditChannel(guild) {
+  const config = getHireConfig()
+  if (config.channelId) {
+    const channel = guild.channels.cache.get(config.channelId)
+    if (channel) return channel
+  }
+  return findTextChannel(guild, /кадров[^а-яё]*аудит|аудит[^а-яё]*кадров/i) || findTextChannel(guild, /аудит/i)
+}
+
+function hirePanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0x2ecc71)
+    .setTitle('🧾 Кадровый аудит')
+    .setDescription(
+      'Нажмите кнопку ниже, чтобы оставить отчёт о приёме.\n\nВаш Discord определится автоматически.'
+    )
+    .setFooter({ text: 'FoxBot • кадровый аудит' })
+}
+
+function hirePanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('hire:open').setLabel('Оставить отчёт').setStyle(ButtonStyle.Primary)
+  )
+}
+
+async function ensureHirePanel(guild, force = false) {
+  const channel = findHireAuditChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «кадровый-аудит» не найден.' }
+  }
+  const meta = hires.getMeta()
+  const panel = meta.panel
+  if (panel && panel.channelId === channel.id) {
+    const message = await channel.messages.fetch(panel.messageId).catch(() => null)
+    if (message) {
+      if (force) {
+        await message.edit({ embeds: [hirePanelEmbed()], components: [hirePanelRow()] })
+      }
+      return { ok: true, channelId: channel.id }
+    }
+  }
+  const message = await channel.send({ embeds: [hirePanelEmbed()], components: [hirePanelRow()] })
+  hires.setMeta({ panel: { channelId: channel.id, messageId: message.id } })
+  return { ok: true, channelId: channel.id }
+}
+
+async function publishHirePanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  try {
+    const result = await ensureHirePanel(guild, true)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function showHireModal(interaction) {
+  const config = getHireConfig()
+  const modal = new ModalBuilder().setCustomId('hire:modal').setTitle('Кадровый аудит')
+  let texts = 0
+  let files = 0
+  for (const field of config.fields) {
+    if (field.type === 'file') {
+      if (files >= 1) continue
+      files++
+      modal.addComponents(
+        new LabelBuilder()
+          .setLabel(field.label.slice(0, 45))
+          .setDescription('Перетащите изображение в это поле')
+          .setFileUploadComponent(
+            new FileUploadBuilder()
+              .setCustomId(field.id)
+              .setMinValues(field.required ? 1 : 0)
+              .setMaxValues(1)
+              .setRequired(Boolean(field.required))
+              .setFileTypes('image')
+          )
+      )
+      continue
+    }
+    if (texts >= 4) continue
+    texts++
+    modal.addComponents(
+      new LabelBuilder()
+        .setLabel(field.label.slice(0, 45))
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId(field.id)
+            .setStyle(TextInputStyle.Short)
+            .setRequired(Boolean(field.required))
+            .setMaxLength(field.max || 100)
+        )
+    )
+  }
+  await interaction.showModal(modal)
+}
+
+async function handleHireSubmit(interaction) {
+  const config = getHireConfig()
+  let recruiterNick = ''
+  let hireeNick = ''
+  let image = null
+  const extras = []
+
+  for (const field of config.fields) {
+    if (field.type === 'file') {
+      const uploaded = interaction.fields.getUploadedFiles(field.id)
+      const attachment = uploaded?.first?.()
+      if (attachment?.url) {
+        try {
+          const response = await fetch(attachment.url)
+          if (response.ok) {
+            const buffer = Buffer.from(await response.arrayBuffer())
+            if (buffer.length && buffer.length <= 24 * 1024 * 1024) {
+              image = { data: buffer.toString('base64'), name: attachment.name || `hire-${Date.now()}.png` }
+            }
+          }
+        } catch {}
+      }
+      continue
+    }
+    let value = ''
+    try {
+      value = interaction.fields.getTextInputValue(field.id)
+    } catch {
+      value = ''
+    }
+    if (field.role === 'recruiter') recruiterNick = value.trim()
+    else if (field.role === 'hiree') hireeNick = value.trim()
+    else if (value.trim()) extras.push({ label: field.label, value: value.trim().slice(0, 300) })
+  }
+
+  if (!recruiterNick) {
+    recruiterNick =
+      interaction.member?.displayName ||
+      interaction.user?.globalName ||
+      interaction.user?.username ||
+      ''
+  }
+  if (!hireeNick) {
+    return interaction.reply({ content: 'Укажите игровой ник принятого игрока.', ephemeral: true })
+  }
+
+  const result = await submitHire({
+    recruiterId: interaction.user?.id || '',
+    recruiterNick,
+    hireeNick,
+    image,
+    extras
+  })
+
+  if (!result.ok) {
+    return interaction.reply({ content: result.error || 'Не удалось сохранить отчёт.', ephemeral: true })
+  }
+  return interaction.reply({ content: '✅ Отчёт принят и отправлен в «лог-принятых».', ephemeral: true })
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
 
-async function submitHire({ recruiterId, recruiterNick, hireeNick, image } = {}) {
+async function submitHire({ recruiterId, recruiterNick, hireeNick, image, extras = [] } = {}) {
   if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
   if (!guild) return { ok: false, error: 'Сервер не выбран.' }
@@ -2017,6 +2238,16 @@ async function submitHire({ recruiterId, recruiterNick, hireeNick, image } = {})
     .setTitle('🧾 Кадровый аудит')
     .setDescription(`**${nick}** принял ${dateText} человека **${hiree}**`)
     .setTimestamp()
+  const extraList = Array.isArray(extras) ? extras.filter(item => item && item.value) : []
+  if (extraList.length) {
+    embed.addFields(
+      extraList.slice(0, 10).map(item => ({
+        name: truncate(item.label, 256),
+        value: truncate(item.value, 1024),
+        inline: false
+      }))
+    )
+  }
   if (files.length) embed.setImage(`attachment://${files[0].name}`)
 
   const payload = { embeds: [embed] }
@@ -2149,6 +2380,9 @@ module.exports = {
   sendAnnouncement,
   submitHire,
   getHires,
+  getHireConfig,
+  saveHireConfig,
+  publishHirePanel,
   getStats,
   isRunning,
   waitReady,

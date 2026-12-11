@@ -16,6 +16,9 @@ const {
   sendAnnouncement,
   submitHire,
   getHires,
+  getHireConfig,
+  saveHireConfig,
+  publishHirePanel,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -536,6 +539,39 @@ ipcMain.handle('hires:send', async (_event, payload) => {
     }
   }
   return submitHire(payload)
+})
+
+ipcMain.handle('hires:config:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/hires/config', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return { ok: true, config: getHireConfig() }
+})
+
+ipcMain.handle('hires:config:save', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/hires/config', { body: payload })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return saveHireConfig(payload)
+})
+
+ipcMain.handle('hires:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/hires/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishHirePanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

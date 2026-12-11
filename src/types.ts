@@ -141,6 +141,20 @@ export type HiresPayload = {
   stats: HireStat[]
 }
 
+export type HireField = {
+  id: string
+  role: 'recruiter' | 'hiree' | 'file' | 'extra'
+  label: string
+  type: 'text' | 'file'
+  required: boolean
+  max?: number
+}
+
+export type HireConfig = {
+  channelId: string
+  fields: HireField[]
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -232,8 +246,15 @@ export type FoxBridge = {
     recruiterNick: string
     hireeNick: string
     image?: { data: string; name?: string }
+    extras?: Array<{ label: string; value: string }>
   }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
   getHires: () => Promise<HiresPayload>
+  getHireConfig: () => Promise<{ ok: boolean; config?: HireConfig; error?: string }>
+  saveHireConfig: (config: {
+    channelId?: string
+    fields: HireField[]
+  }) => Promise<ActionResult & { config?: HireConfig }>
+  publishHirePanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

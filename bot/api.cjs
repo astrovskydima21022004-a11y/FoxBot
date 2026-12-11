@@ -89,6 +89,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getHires())
       }
 
+      if (req.method === 'GET' && pathname === '/api/hires/config') {
+        return sendJson(res, 200, { ok: true, config: bot.getHireConfig() })
+      }
+
       const body = req.method === 'POST' ? await readBody(req) : {}
 
       if (req.method === 'POST' && pathname === '/api/bot/restart') {
@@ -144,8 +148,17 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
           recruiterId: body.recruiterId,
           recruiterNick: body.recruiterNick,
           hireeNick: body.hireeNick,
-          image: body.image
+          image: body.image,
+          extras: body.extras
         })))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/hires/config') {
+        return sendJson(res, 200, normalizeResult(await bot.saveHireConfig(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/hires/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishHirePanel()))
       }
 
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)
