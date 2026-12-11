@@ -155,6 +155,31 @@ export type HireConfig = {
   fields: HireField[]
 }
 
+export type DepartmentField = {
+  id: string
+  label: string
+  type: 'short' | 'paragraph'
+  required: boolean
+  max: number
+}
+
+export type DepartmentConfig = {
+  key: string
+  label: string
+  title: string
+  roleId: string
+  roleName: string
+  fields: DepartmentField[]
+}
+
+export type DepartmentsPayload = {
+  ok: boolean
+  error?: string
+  channelId: string
+  panel?: { channelId: string; messageId: string } | null
+  departments: DepartmentConfig[]
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -256,6 +281,12 @@ export type FoxBridge = {
     fields: HireField[]
   }) => Promise<ActionResult & { config?: HireConfig }>
   publishHirePanel: () => Promise<ActionResult & { channelId?: string }>
+  getDepartmentConfig: () => Promise<DepartmentsPayload>
+  saveDepartmentConfig: (config: {
+    channelId?: string
+    departments: DepartmentConfig[]
+  }) => Promise<ActionResult & { channelId?: string; departments?: DepartmentConfig[] }>
+  publishDepartmentPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

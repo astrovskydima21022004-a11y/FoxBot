@@ -19,6 +19,9 @@ const {
   getHireConfig,
   saveHireConfig,
   publishHirePanel,
+  getDepartmentConfig,
+  saveDepartmentConfig,
+  publishDepartmentPanel,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -635,6 +638,39 @@ ipcMain.handle('hires:panel:publish', async () => {
     }
   }
   return publishHirePanel()
+})
+
+ipcMain.handle('departments:config:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/departments/config', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getDepartmentConfig()
+})
+
+ipcMain.handle('departments:config:save', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/departments/config', { body: payload })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return saveDepartmentConfig(payload)
+})
+
+ipcMain.handle('departments:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/departments/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishDepartmentPanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

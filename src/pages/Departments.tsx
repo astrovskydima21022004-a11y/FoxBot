@@ -1,0 +1,394 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Building2,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import {
+  bridge,
+  type DepartmentConfig,
+  type DepartmentField,
+  type DepartmentsPayload,
+  type GuildData,
+} from '../types'
+import Select from '../components/Select'
+
+export default function Departments({ guild }: { guild: GuildData }) {
+  const api = bridge()
+  const [data, setData] = useState<DepartmentsPayload | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [channelId, setChannelId] = useState('')
+  const [departments, setDepartments] = useState<DepartmentConfig[]>([])
+  const [saving, setSaving] = useState(false)
+  const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [publishMessage, setPublishMessage] = useState<string | null>(null)
+
+  const textChannels = useMemo(() => guild.channels.filter(channel => channel.type === 'text'), [guild])
+  const roles = useMemo(
+    () => guild.roles.filter(role => role.id !== guild.id && !role.managed),
+    [guild]
+  )
+
+  const load = useCallback(async () => {
+    if (!api) return
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.getDepartmentConfig()
+      if (!result?.ok) {
+        setError(result?.error || 'Не удалось загрузить настройки')
+        return
+      }
+      setData(result)
+      setChannelId(result.channelId || '')
+      setDepartments(
+        (result.departments || []).map(department => ({
+          ...department,
+          fields: department.fields.map(field => ({ ...field }))
+        }))
+      )
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
+    } finally {
+      setLoading(false)
+    }
+  }, [api])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  function updateDepartment(key: string, patch: Partial<DepartmentConfig>) {
+    setDepartments(prev => prev.map(item => (item.key === key ? { ...item, ...patch } : item)))
+    setSavedMessage(null)
+  }
+
+  function updateField(key: string, fieldId: string, patch: Partial<DepartmentField>) {
+    setDepartments(prev =>
+      prev.map(item =>
+        item.key === key
+          ? { ...item, fields: item.fields.map(field => (field.id === fieldId ? { ...field, ...patch } : field)) }
+          : item
+      )
+    )
+    setSavedMessage(null)
+  }
+
+  function addField(key: string) {
+    setDepartments(prev =>
+      prev.map(item =>
+        item.key === key && item.fields.length < 5
+          ? {
+              ...item,
+              fields: [
+                ...item.fields,
+                {
+                  id: `field_${Date.now()}`,
+                  label: 'Новое поле',
+                  type: 'short',
+                  required: false,
+                  max: 100
+                }
+              ]
+            }
+          : item
+      )
+    )
+    setSavedMessage(null)
+  }
+
+  function removeField(key: string, fieldId: string) {
+    setDepartments(prev =>
+      prev.map(item =>
+        item.key === key ? { ...item, fields: item.fields.filter(field => field.id !== fieldId) } : item
+      )
+    )
+    setSavedMessage(null)
+  }
+
+  function addDepartment() {
+    setDepartments(prev => {
+      if (prev.length >= 5) return prev
+      return [
+        ...prev,
+        {
+          key: `dept${prev.length + 1}`,
+          label: 'Выбрать отдел',
+          title: 'Новый отдел',
+          roleId: '',
+          roleName: '',
+          fields: [
+            { id: 'nick', label: 'Ваш игровой ник', type: 'short', required: true, max: 100 },
+            { id: 'why', label: 'Почему хотите в этот отдел?', type: 'paragraph', required: true, max: 500 }
+          ]
+        }
+      ]
+    })
+    setSavedMessage(null)
+  }
+
+  function removeDepartment(key: string) {
+    setDepartments(prev => prev.filter(item => item.key !== key))
+    setSavedMessage(null)
+  }
+
+  async function save() {
+    if (!api) return
+    setSaving(true)
+    setSavedMessage(null)
+    try {
+      const result = await api.saveDepartmentConfig({ channelId, departments })
+      if (!result.ok) {
+        setSavedMessage(result.error || 'Не удалось сохранить')
+        return
+      }
+      setSavedMessage('Настройки сохранены')
+      void load()
+    } catch (caught) {
+      setSavedMessage(String((caught as Error)?.message || caught))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function publish() {
+    if (!api) return
+    setPublishing(true)
+    setPublishMessage(null)
+    try {
+      const result = await api.publishDepartmentPanel()
+      setPublishMessage(
+        result.ok ? 'Панель опубликована в канале «выбор-отдела»' : result.error || 'Не удалось опубликовать'
+      )
+    } catch (caught) {
+      setPublishMessage(String((caught as Error)?.message || caught))
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  return (
+    <div className="fox-rise flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <Building2 className="size-3.5 text-[color:var(--fox-accent)]" />
+          <h3 className="text-[12px] font-bold">Отделы</h3>
+        </div>
+        <span className="text-[9px] text-white/30">кнопки в «выбор-отдела» · ветки и упоминание ролей</span>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="fox-btn fox-btn-ghost ml-auto flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
+        >
+          {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          Обновить
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-[9px] border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[10px] text-rose-200/80">
+          {error}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-end gap-2 rounded-[11px] border border-white/[0.06] bg-white/[0.015] px-3 py-2.5">
+        <div className="min-w-[220px] flex-1">
+          <div className="mb-1 text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">Канал с кнопками</div>
+          <Select
+            value={channelId}
+            onChange={id => {
+              setChannelId(id)
+              setSavedMessage(null)
+            }}
+            options={[
+              { value: '', label: 'автоматически (по имени «выбор-отдела»)' },
+              ...textChannels.map(channel => ({ value: channel.id, label: `#${channel.name}` }))
+            ]}
+            className="w-full"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => void publish()}
+          disabled={publishing}
+          className="fox-btn fox-btn-ghost flex h-9 items-center gap-1.5 px-3 text-[10.5px] disabled:opacity-50"
+        >
+          {publishing ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+          Опубликовать панель
+        </button>
+        {publishMessage && <span className="w-full text-[9px] text-white/40">{publishMessage}</span>}
+      </div>
+
+      <div className="grid gap-2.5 xl:grid-cols-2">
+        {departments.map(department => (
+          <section key={department.key} className="panel p-4">
+            <div className="flex items-center gap-2">
+              <Building2 className="size-3.5 text-[color:var(--fox-accent)]" />
+              <h4 className="text-[11px] font-bold">{department.title || department.label}</h4>
+              {departments.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeDepartment(department.key)}
+                  className="ml-auto grid size-6 place-items-center rounded-md text-white/30 hover:text-rose-300"
+                  title="Удалить отдел"
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="mt-2.5 flex flex-col gap-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">Текст кнопки</span>
+                <input
+                  value={department.label}
+                  onChange={event => updateDepartment(department.key, { label: event.target.value.slice(0, 80) })}
+                  className="fox-input h-9 w-full px-2.5 text-[11px]"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">Название отдела в форме</span>
+                <input
+                  value={department.title}
+                  onChange={event => updateDepartment(department.key, { title: event.target.value.slice(0, 80) })}
+                  className="fox-input h-9 w-full px-2.5 text-[11px]"
+                />
+              </label>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">Роль для упоминания</span>
+                <Select
+                  value={department.roleId}
+                  onChange={id => {
+                    const role = roles.find(item => item.id === id)
+                    updateDepartment(department.key, { roleId: id, roleName: role?.name || department.roleName })
+                  }}
+                  options={[
+                    { value: '', label: 'не выбрана' },
+                    ...roles.map(role => ({ value: role.id, label: role.name }))
+                  ]}
+                  className="w-full"
+                />
+                {!department.roleId && department.roleName && (
+                  <span className="text-[8.5px] text-white/30">
+                    Поиск по имени: «{department.roleName}» (надёжнее выбрать роль выше)
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">Поля формы</span>
+                  <button
+                    type="button"
+                    onClick={() => addField(department.key)}
+                    disabled={department.fields.length >= 5}
+                    className="fox-btn fox-btn-ghost ml-auto flex h-6 items-center gap-1 px-2 text-[9px] disabled:opacity-40"
+                  >
+                    <Plus className="size-2.5" /> поле
+                  </button>
+                </div>
+
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                  {department.fields.map(field => (
+                    <div
+                      key={field.id}
+                      className="flex flex-wrap items-center gap-1.5 rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-2 py-1.5"
+                    >
+                      <input
+                        value={field.label}
+                        onChange={event =>
+                          updateField(department.key, field.id, { label: event.target.value.slice(0, 45) })
+                        }
+                        className="fox-input h-7 min-w-[120px] flex-1 px-2 text-[10.5px]"
+                      />
+                      <Select
+                        value={field.type}
+                        onChange={value =>
+                          updateField(department.key, field.id, {
+                            type: value === 'paragraph' ? 'paragraph' : 'short'
+                          })
+                        }
+                        options={[
+                          { value: 'short', label: 'Короткий' },
+                          { value: 'paragraph', label: 'Абзац' }
+                        ]}
+                        size="sm"
+                        className="w-[106px]"
+                      />
+                      <label className="flex items-center gap-1 text-[9px] text-white/45">
+                        <input
+                          type="checkbox"
+                          checked={field.required}
+                          onChange={event =>
+                            updateField(department.key, field.id, { required: event.target.checked })
+                          }
+                        />
+                        обяз.
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={1000}
+                        value={field.max}
+                        onChange={event =>
+                          updateField(department.key, field.id, { max: Number(event.target.value) || 100 })
+                        }
+                        className="fox-input h-7 w-16 px-1.5 text-[10px]"
+                        title="Максимум символов"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeField(department.key, field.id)}
+                        className="grid size-7 place-items-center rounded-md text-white/30 hover:text-rose-300"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {!department.fields.length && (
+                    <div className="rounded-[8px] border border-white/[0.05] bg-white/[0.012] px-2 py-2 text-center text-[9.5px] text-white/30">
+                      Нет полей
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        ))}
+
+        {departments.length < 5 && (
+          <button
+            type="button"
+            onClick={addDepartment}
+            className="flex min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-[11px] border border-dashed border-white/[0.12] bg-white/[0.01] text-[10px] text-white/35 transition-colors hover:border-[color:var(--fox-accent)]/40 hover:text-white/60"
+          >
+            <Plus className="size-4" />
+            Добавить отдел
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={saving}
+          className="fox-btn fox-btn-primary flex h-9 items-center gap-1.5 px-4 text-[11px] disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+          Сохранить настройки
+        </button>
+        {savedMessage && <span className="text-[9.5px] text-white/40">{savedMessage}</span>}
+      </div>
+    </div>
+  )
+}

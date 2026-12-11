@@ -93,6 +93,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, { ok: true, config: bot.getHireConfig() })
       }
 
+      if (req.method === 'GET' && pathname === '/api/departments/config') {
+        return sendJson(res, 200, bot.getDepartmentConfig())
+      }
+
       const body = req.method === 'POST' ? await readBody(req) : {}
 
       if (req.method === 'POST' && pathname === '/api/bot/restart') {
@@ -160,6 +164,14 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
 
       if (req.method === 'POST' && pathname === '/api/hires/panel/publish') {
         return sendJson(res, 200, normalizeResult(await bot.publishHirePanel()))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/departments/config') {
+        return sendJson(res, 200, normalizeResult(await bot.saveDepartmentConfig(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/departments/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishDepartmentPanel()))
       }
 
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)

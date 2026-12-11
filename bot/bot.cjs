@@ -14,7 +14,8 @@ const {
   FileUploadBuilder,
   AttachmentBuilder,
   PermissionFlagsBits,
-  AuditLogEvent
+  AuditLogEvent,
+  ChannelType
 } = require('discord.js')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -23,6 +24,7 @@ const { getDataDir } = require('./data-dir.cjs')
 const { log, getLogs, clearLogs } = require('./logger.cjs')
 const stats = require('./stats.cjs')
 const hires = require('./hires.cjs')
+const departments = require('./departments.cjs')
 
 let client = null
 let emit = () => {}
@@ -633,6 +635,7 @@ async function teardown() {
   stopDigestScheduler()
   stats.flush()
   hires.flush()
+  departments.flush()
   const old = client
   client = null
   if (old) {
@@ -650,6 +653,7 @@ async function startBot(token, onState) {
     await teardown()
     stats.init(getDataDir())
     hires.init(getDataDir())
+    departments.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1534,6 +1538,9 @@ async function handleInteraction(interaction) {
     if (interaction.customId.startsWith('apply:next:')) return continueApplicationSession(interaction)
     if (interaction.customId === 'report:open') return openReportPicker(interaction)
     if (interaction.customId === 'hire:open') return showHireModal(interaction)
+    if (interaction.customId.startsWith('dept:open:')) {
+      return showDepartmentModal(interaction, String(interaction.customId).split(':')[2] || '')
+    }
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
@@ -1564,6 +1571,11 @@ async function handleInteraction(interaction) {
   if (interaction.isModalSubmit() && interaction.customId === 'hire:modal') {
     log('info', 'interaction', `Кадровый аудит: отчёт (${user})`)
     return handleHireSubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('dept:modal:')) {
+    log('info', 'interaction', `Заявка в отдел (${user})`)
+    return handleDepartmentSubmit(interaction)
   }
 }
 
@@ -2243,6 +2255,215 @@ async function handleHireSubmit(interaction) {
   return interaction.reply({ content: '✅ Отчёт принят и отправлен в «лог-принятых».', ephemeral: true })
 }
 
+function normalizeRoleName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+function findDepartmentRole(guild, dept) {
+  if (dept?.roleId) {
+    const byId = guild.roles.cache.get(String(dept.roleId))
+    if (byId) return byId
+  }
+  const target = normalizeRoleName(dept?.roleName)
+  if (!target) return null
+  let partial = null
+  for (const role of guild.roles.cache.values()) {
+    const norm = normalizeRoleName(role.name)
+    if (norm === target) return role
+    if (!partial && norm && norm.includes(target)) partial = role
+  }
+  return partial
+}
+
+function findDepartmentChannel(guild) {
+  const config = departments.get()
+  if (config.channelId) {
+    const channel = guild.channels.cache.get(config.channelId)
+    if (channel) return channel
+  }
+  return (
+    findTextChannel(guild, /выбор[^а-яё]*отдел|отдел[^а-яё]*выбор/i) ||
+    findTextChannel(guild, /отдел/i)
+  )
+}
+
+function departmentPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle('Выбор отдела')
+    .setDescription('Выберите отдел кнопкой ниже — откроется форма заявки.')
+    .setFooter({ text: 'FoxBot • выбор отдела' })
+}
+
+function departmentPanelRow() {
+  const list = departments.get().departments.slice(0, 5)
+  const row = new ActionRowBuilder()
+  for (const item of list) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`dept:open:${item.key}`)
+        .setLabel(item.label.slice(0, 80))
+        .setStyle(ButtonStyle.Primary)
+    )
+  }
+  return row
+}
+
+async function ensureDepartmentPanel(guild, force = false) {
+  const channel = findDepartmentChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return { ok: false, error: 'Канал «выбор-отдела» не найден.' }
+  }
+  const config = departments.get()
+  if (config.panel?.messageId && config.panel.channelId === channel.id) {
+    const message = await channel.messages.fetch(config.panel.messageId).catch(() => null)
+    if (message) {
+      if (force) {
+        await message.edit({ embeds: [departmentPanelEmbed()], components: [departmentPanelRow()] })
+      }
+      return { ok: true, channelId: channel.id }
+    }
+  }
+  const message = await channel.send({
+    embeds: [departmentPanelEmbed()],
+    components: [departmentPanelRow()]
+  })
+  departments.setPanel({ channelId: channel.id, messageId: message.id })
+  return { ok: true, channelId: channel.id }
+}
+
+async function publishDepartmentPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  try {
+    const result = await ensureDepartmentPanel(guild, true)
+    if (result.ok) push()
+    return result
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+function getDepartmentConfig() {
+  return { ok: true, ...departments.get() }
+}
+
+async function saveDepartmentConfig(input = {}) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channelId = String(input?.channelId || '')
+  if (channelId) {
+    const channel = guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
+    if (!channel || !channel.isTextBased?.()) {
+      return { ok: false, error: 'Выбранный канал не найден.' }
+    }
+  }
+  const saved = departments.save({ channelId, departments: input?.departments })
+  return { ok: true, ...saved }
+}
+
+async function showDepartmentModal(interaction, key) {
+  const dept = departments.get().departments.find(item => item.key === key)
+  if (!dept) {
+    return interaction.reply({ content: 'Отдел не найден. Обновите панель.', ephemeral: true })
+  }
+  const modal = new ModalBuilder()
+    .setCustomId(`dept:modal:${dept.key}`)
+    .setTitle(`Заявка · ${dept.title}`.slice(0, 45))
+  for (const field of dept.fields.slice(0, 5)) {
+    modal.addComponents(
+      new LabelBuilder()
+        .setLabel(field.label.slice(0, 45))
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId(field.id)
+            .setStyle(field.type === 'paragraph' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setRequired(Boolean(field.required))
+            .setMaxLength(field.max || (field.type === 'paragraph' ? 500 : 100))
+        )
+    )
+  }
+  await interaction.showModal(modal)
+}
+
+async function handleDepartmentSubmit(interaction) {
+  const key = String(interaction.customId || '').split(':')[2] || ''
+  const dept = departments.get().departments.find(item => item.key === key)
+  if (!dept) {
+    return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
+  }
+  const guild = interaction.guild
+  const channel = findDepartmentChannel(guild)
+  if (!channel || !channel.isTextBased?.()) {
+    return interaction.reply({ content: 'Канал «выбор-отдела» не найден.', ephemeral: true })
+  }
+
+  const user = interaction.user
+  const embed = new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle(`Заявка в отдел ${dept.title}`)
+    .setAuthor({ name: user.tag || user.username, iconURL: user.displayAvatarURL?.({ size: 128 }) })
+    .setTimestamp()
+
+  const answers = []
+  for (const field of dept.fields) {
+    let value = ''
+    try {
+      value = interaction.fields.getTextInputValue(field.id)
+    } catch {
+      value = ''
+    }
+    if (value && value.trim()) {
+      answers.push({ label: field.label, value: value.trim() })
+      embed.addFields({
+        name: field.label.slice(0, 256),
+        value: value.trim().slice(0, 1024),
+        inline: field.type === 'short'
+      })
+    }
+  }
+
+  let thread = null
+  try {
+    thread = await channel.threads.create({
+      name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
+      autoArchiveDuration: 1440,
+      type: ChannelType.PublicThread,
+      reason: 'Заявка в отдел'
+    })
+  } catch {
+    thread = null
+  }
+
+  const role = findDepartmentRole(guild, dept)
+  const payload = {
+    embeds: [embed],
+    allowedMentions: role ? { parse: [], roles: [role.id] } : { parse: [] }
+  }
+  if (role) payload.content = `<@&${role.id}>`
+
+  const target = thread || channel
+  await target.send(payload)
+
+  log('info', 'application', `Заявка в отдел ${dept.title} от ${user.tag || user.username}`, {
+    guildId: guild.id,
+    department: dept.key,
+    threadId: thread?.id,
+    channelId: channel.id,
+    role: role?.name,
+    answers: answers.length
+  })
+  push()
+
+  return interaction.reply({
+    content: thread ? `✅ Заявка отправлена: <#${thread.id}>` : '✅ Заявка отправлена в канал отдела.',
+    ephemeral: true
+  })
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -2427,6 +2648,9 @@ module.exports = {
   getHireConfig,
   saveHireConfig,
   publishHirePanel,
+  getDepartmentConfig,
+  saveDepartmentConfig,
+  publishDepartmentPanel,
   getStats,
   isRunning,
   waitReady,
