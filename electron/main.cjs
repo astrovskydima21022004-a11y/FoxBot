@@ -502,6 +502,17 @@ ipcMain.handle('ann:send', async (_event, payload) => {
   return sendAnnouncement(payload)
 })
 
+ipcMain.handle('stats:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/stats', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error), users: [], activeVoice: 0, updatedAt: Date.now() }
+    }
+  }
+  return getStats()
+})
+
 ipcMain.handle('app:open-external', async (_event, url) => {
   if (/^https?:\/\//i.test(String(url || ''))) await shell.openExternal(String(url))
   return true

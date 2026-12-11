@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   publishReportPanel: () => ipcRenderer.invoke('reports:publish-panel'),
   sendReportDigest: () => ipcRenderer.invoke('reports:send-digest'),
   sendAnnouncement: payload => ipcRenderer.invoke('ann:send', payload),
+  getStats: () => ipcRenderer.invoke('stats:get'),
   winMinimize: () => ipcRenderer.invoke('win:minimize'),
   winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
   winClose: () => ipcRenderer.invoke('win:close'),

@@ -21,6 +21,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { getDataDir } = require('./data-dir.cjs')
 const { log, getLogs, clearLogs } = require('./logger.cjs')
+const stats = require('./stats.cjs')
 
 let client = null
 let emit = () => {}
@@ -627,6 +628,7 @@ function push() {
 
 async function teardown() {
   stopDigestScheduler()
+  stats.flush()
   const old = client
   client = null
   if (old) {
@@ -642,6 +644,7 @@ async function startBot(token, onState) {
 
   try {
     await teardown()
+    stats.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -654,6 +657,15 @@ async function startBot(token, onState) {
 
     client.on(Events.ClientReady, readyClient => {
       log('info', 'discord', `Бот запущен: ${readyClient.user?.tag || readyClient.user?.username}`)
+      try {
+        for (const guild of readyClient.guilds.cache.values()) {
+          for (const state of guild.voiceStates.cache.values()) {
+            if (state.channelId && state.id) {
+              stats.voiceJoin(state.id, state.member?.user?.tag || state.id)
+            }
+          }
+        }
+      } catch {}
     })
     client.on(Events.Error, err => {
       const message = friendly(err?.message || err)
@@ -686,6 +698,9 @@ async function startBot(token, onState) {
         attachments: message.attachments?.size || 0,
         embeds: message.embeds?.length || 0
       })
+      if (message.author?.id) {
+        stats.addMessage(message.author.id, message.author.tag || message.author.username || message.author.id)
+      }
     })
     client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
       if (!newMessage?.guild || newMessage.system) return
@@ -743,6 +758,7 @@ async function startBot(token, onState) {
 
       if (!oldChannel && newChannel) {
         log('info', 'voice', `${user} зашёл в голосовой канал #${newChannel.name}`, at(newChannel))
+        stats.voiceJoin(userId, user)
       } else if (oldChannel && !newChannel) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberDisconnect, userId)
         log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}${actor ? ` · отключил: ${actor.name}` : ''}`, {
@@ -750,6 +766,7 @@ async function startBot(token, onState) {
           actor: actor?.name,
           actorId: actor?.id
         })
+        stats.voiceLeave(userId)
       } else if (oldChannel && newChannel && oldChannel.id !== newChannel.id) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberMove, userId)
         log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}${actor ? ` · переместил: ${actor.name}` : ''}`, {
@@ -1956,6 +1973,14 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
   return { ok: true, messageId: message.id, channelId: channel.id }
 }
 
+function getStats() {
+  try {
+    return { ok: true, ...stats.summarize() }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error), users: [], activeVoice: 0, updatedAt: Date.now() }
+  }
+}
+
 async function waitReady(ms = 5000) {
   const started = Date.now()
   while (client && !client.isReady() && Date.now() - started < ms) {
@@ -1976,6 +2001,7 @@ module.exports = {
   publishReportPanel,
   sendReportDigest,
   sendAnnouncement,
+  getStats,
   isRunning,
   waitReady,
   getState: buildState,

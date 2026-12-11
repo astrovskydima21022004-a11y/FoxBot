@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  BarChart3,
   Ban,
   CalendarDays,
 } from 'lucide-react'
@@ -33,8 +34,9 @@ import { bridge, EMPTY_STATE, type BotState, type GuildChannel, type GuildData, 
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
 import Announcements from './pages/Announcements'
+import Statistics from './pages/Statistics'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'logs'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -44,6 +46,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'applications', label: 'Анкеты', hint: 'Заявки кандидатов и одобрение', icon: ClipboardList },
   { id: 'reports', label: 'Отчёты', hint: 'Отчёты о событиях', icon: FileText },
   { id: 'announcements', label: 'Объявления', hint: 'Отправка важных объявлений', icon: Send },
+  { id: 'statistics', label: 'Статистика', hint: 'Активность участников', icon: BarChart3 },
   { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
 ]
 
@@ -1308,6 +1311,7 @@ export default function App() {
                   {tab === 'applications' && <Applications state={state} guild={guild} />}
                   {tab === 'reports' && <Reports state={state} />}
                   {tab === 'announcements' && <Announcements state={state} guild={guild} />}
+                  {tab === 'statistics' && <Statistics guild={guild} />}
                   {tab === 'logs' && <Logs state={state} />}
                 </>
               )}

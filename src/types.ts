@@ -90,6 +90,28 @@ export type LogEntry = {
   details?: Record<string, unknown> | string
 }
 
+export type StatsPeriod = {
+  week: number
+  month: number
+  all: number
+}
+
+export type StatsUser = {
+  userId: string
+  name: string
+  messages: StatsPeriod
+  voice: StatsPeriod
+  lastSeen: number
+}
+
+export type StatsPayload = {
+  ok: boolean
+  error?: string
+  users: StatsUser[]
+  activeVoice: number
+  updatedAt: number
+}
+
 export type EventReport = {
   id: string
   guildId: string
@@ -175,6 +197,7 @@ export type FoxBridge = {
     title?: string
     color?: number
   }) => Promise<ActionResult & { messageId?: string; channelId?: string }>
+  getStats: () => Promise<StatsPayload>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>
