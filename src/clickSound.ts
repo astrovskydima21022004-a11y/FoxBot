@@ -14,21 +14,42 @@ function getContext() {
 function playClick() {
   const ctx = getContext()
   const now = ctx.currentTime
-  const oscillator = ctx.createOscillator()
-  const gain = ctx.createGain()
 
-  oscillator.type = 'triangle'
-  oscillator.frequency.setValueAtTime(1380, now)
-  oscillator.frequency.exponentialRampToValueAtTime(820, now + 0.045)
+  const tick = ctx.createBufferSource()
+  const tickBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.045), ctx.sampleRate)
+  const tickData = tickBuffer.getChannelData(0)
+  for (let i = 0; i < tickData.length; i++) {
+    tickData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / tickData.length, 2.6)
+  }
+  const tickGain = ctx.createGain()
+  tickGain.gain.setValueAtTime(0.0001, now)
+  tickGain.gain.exponentialRampToValueAtTime(0.12, now + 0.003)
+  tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04)
+  const tickFilter = ctx.createBiquadFilter()
+  tickFilter.type = 'bandpass'
+  tickFilter.frequency.setValueAtTime(5200, now)
+  tickFilter.frequency.exponentialRampToValueAtTime(2800, now + 0.035)
+  tickFilter.Q.value = 1.6
 
-  gain.gain.setValueAtTime(0.0001, now)
-  gain.gain.exponentialRampToValueAtTime(0.045, now + 0.004)
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055)
+  tick.connect(tickFilter)
+  tickFilter.connect(tickGain)
+  tickGain.connect(ctx.destination)
+  tick.start(now)
+  tick.stop(now + 0.045)
 
-  oscillator.connect(gain)
-  gain.connect(ctx.destination)
-  oscillator.start(now)
-  oscillator.stop(now + 0.06)
+  const ping = ctx.createOscillator()
+  const pingGain = ctx.createGain()
+  ping.type = 'sine'
+  ping.frequency.setValueAtTime(1900, now)
+  ping.frequency.exponentialRampToValueAtTime(1150, now + 0.035)
+  pingGain.gain.setValueAtTime(0.0001, now)
+  pingGain.gain.exponentialRampToValueAtTime(0.055, now + 0.002)
+  pingGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045)
+
+  ping.connect(pingGain)
+  pingGain.connect(ctx.destination)
+  ping.start(now)
+  ping.stop(now + 0.045)
 }
 
 export function installClickSound() {
