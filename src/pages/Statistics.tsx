@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Award,
   BarChart3,
   Clock,
   Loader2,
@@ -155,6 +156,21 @@ export default function Statistics({ guild }: { guild: GuildData }) {
 
   const maxValue = top.length ? valueOf(top[0]) : 1
 
+  const pointsEvents = useMemo(
+    () => [...(data?.points?.events ?? [])].sort((a, b) => b.points[period] - a.points[period]),
+    [data, period]
+  )
+  const pointsUsers = useMemo(
+    () =>
+      [...(data?.points?.users ?? [])]
+        .sort((a, b) => b.points[period] - a.points[period])
+        .slice(0, 20),
+    [data, period]
+  )
+  const pointsTotal = data?.points?.total?.[period] ?? 0
+  const pointsReports = pointsEvents.reduce((sum, item) => sum + (item.count[period] || 0), 0)
+  const pointsMax = pointsEvents.length ? Math.max(1, ...pointsEvents.map(item => item.points[period])) : 1
+
   function renderValue(user: StatsUser) {
     return metric === 'messages' ? fmtNumber(user.messages[period]) : fmtDuration(liveVoicePeriod(user, period))
   }
@@ -233,6 +249,78 @@ export default function Statistics({ guild }: { guild: GuildData }) {
           {error}
         </div>
       )}
+
+      <section className="panel p-4">
+        <div className="flex flex-wrap items-start gap-2">
+          <Award className="mt-0.5 size-4 text-amber-300/80" />
+          <div className="min-w-0">
+            <h4 className="text-[11px] font-bold">
+              Баллы за {period === 'week' ? 'неделю' : period === 'month' ? 'месяц' : 'всё время'}
+            </h4>
+            <div className="text-[8.5px] text-white/30">
+              по отчётам о событиях · {fmtNumber(pointsReports)} отч.
+            </div>
+          </div>
+          <div className="ml-auto text-right">
+            <div className="font-mono text-[22px] leading-none font-bold text-amber-200/90">
+              {fmtNumber(pointsTotal)}
+            </div>
+            <div className="mt-0.5 text-[8px] text-white/30">баллов</div>
+          </div>
+        </div>
+
+        <div className="mt-3 grid gap-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="flex max-h-[250px] flex-col gap-1 overflow-y-auto pr-1">
+            {!pointsEvents.length && (
+              <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-5 text-center text-[10px] text-white/35">
+                Отчётов с баллами за этот период нет.
+              </div>
+            )}
+            {pointsEvents.map(item => (
+              <div key={item.key} className="rounded-[8px] border border-white/[0.05] bg-white/[0.012] px-2 py-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[9.5px] text-white/70">{item.label}</span>
+                  <span className="shrink-0 font-mono text-[10px] font-bold text-amber-200/90">
+                    {fmtNumber(item.points[period])}
+                  </span>
+                  <span className="w-9 shrink-0 text-right font-mono text-[8px] text-white/25">
+                    ×{item.count[period]}
+                  </span>
+                </div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+                  <div
+                    className="h-full rounded-full bg-[color:var(--fox-accent)]/60"
+                    style={{ width: `${Math.round((item.points[period] / pointsMax) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex max-h-[250px] flex-col gap-0.5 overflow-y-auto pr-1">
+            <div className="px-1 pb-1 text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">
+              Топ по баллам
+            </div>
+            {!pointsUsers.length && <div className="px-1 text-[9px] text-white/30">—</div>}
+            {pointsUsers.map((user, index) => (
+              <div
+                key={`${user.userId}-${user.name}`}
+                className="flex items-center gap-2 rounded-[8px] px-1.5 py-1 transition-colors hover:bg-white/[0.03]"
+              >
+                <span className="w-5 shrink-0 text-[8px] text-white/30">{medal(index)}</span>
+                <span className="min-w-0 flex-1 truncate text-[9.5px] text-white/75">{user.name}</span>
+                <span className="shrink-0 font-mono text-[9.5px] text-amber-200/80">
+                  {fmtNumber(user.points[period])}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-2 text-[8px] leading-relaxed text-white/25">
+          ГМП считается по минимуму — 10 баллов. События без расценки в подсчёт не входят.
+        </div>
+      </section>
 
       <div className="grid gap-2.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <section className="panel p-4">

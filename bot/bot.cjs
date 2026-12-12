@@ -192,6 +192,92 @@ const REPORT_EVENTS = [
   { key: 'razboy_win', group: 'events', name: 'Победа в событии Разбой', label: 'Победа в событии Разбой' }
 ]
 
+const REPORT_POINTS = {
+  family_event: 10,
+  bizwar_win: 10,
+  dangerous_season_win: 200,
+  recruit_15: 10,
+  capture_success: 6,
+  capture_participation: 2,
+  raid_success: 5,
+  raid_participation: 2,
+  online_20: 10,
+  supply_participation: 2,
+  supply_success: 6,
+  airdrop_war_participation: 3,
+  airdrop_war_success: 6,
+  kraz_war_participation: 3,
+  kraz_war_success: 6,
+  fsin_capture_participation: 50,
+  robbery_participation: 2,
+  robbery_win: 6,
+  enterprise_participation: 2,
+  enterprise_win: 6,
+  razboy_participation: 2,
+  razboy_win: 6
+}
+
+function buildPointsSummary(guildId) {
+  const empty = {
+    total: { week: 0, month: 0, all: 0 },
+    events: [],
+    users: []
+  }
+  if (!guildId) return empty
+  const reports = reportsFor(guildId)
+  const now = Date.now()
+  const weekMs = now - 7 * 86_400_000
+  const monthMs = now - 30 * 86_400_000
+  const total = { week: 0, month: 0, all: 0 }
+  const events = new Map()
+  const users = new Map()
+
+  for (const report of reports) {
+    const points = Number(REPORT_POINTS[report.eventKey] || 0)
+    if (!points) continue
+    const time = new Date(report.createdAt).getTime()
+    if (Number.isNaN(time)) continue
+    const inWeek = time >= weekMs
+    const inMonth = time >= monthMs
+
+    total.week += inWeek ? points : 0
+    total.month += inMonth ? points : 0
+    total.all += points
+
+    const eventEntry = events.get(report.eventKey) || {
+      key: report.eventKey,
+      label: report.eventName || report.eventKey,
+      points: { week: 0, month: 0, all: 0 },
+      count: { week: 0, month: 0, all: 0 }
+    }
+    const userKey = report.userId || report.username || '—'
+    const userEntry = users.get(userKey) || {
+      userId: report.userId || '',
+      name: report.displayName || report.username || '—',
+      points: { week: 0, month: 0, all: 0 },
+      count: { week: 0, month: 0, all: 0 }
+    }
+
+    for (const bucket of ['week', 'month', 'all']) {
+      const include = bucket === 'all' || (bucket === 'week' && inWeek) || (bucket === 'month' && inMonth)
+      if (!include) continue
+      eventEntry.points[bucket] += points
+      eventEntry.count[bucket] += 1
+      userEntry.points[bucket] += points
+      userEntry.count[bucket] += 1
+    }
+
+    events.set(report.eventKey, eventEntry)
+    users.set(userKey, userEntry)
+  }
+
+  return {
+    total,
+    events: [...events.values()].sort((a, b) => b.points.all - a.points.all),
+    users: [...users.values()].sort((a, b) => b.points.all - a.points.all)
+  }
+}
+
 function emptyStore() {
   return { configs: {}, applications: {}, panels: {} }
 }
@@ -3229,9 +3315,21 @@ function getHires() {
 
 function getStats() {
   try {
-    return { ok: true, ...stats.summarize() }
+    const guild = currentGuild()
+    return {
+      ok: true,
+      ...stats.summarize(),
+      points: buildPointsSummary(guild?.id || '')
+    }
   } catch (error) {
-    return { ok: false, error: friendly(error?.message || error), users: [], activeVoice: 0, updatedAt: Date.now() }
+    return {
+      ok: false,
+      error: friendly(error?.message || error),
+      users: [],
+      activeVoice: 0,
+      updatedAt: Date.now(),
+      points: { total: { week: 0, month: 0, all: 0 }, events: [], users: [] }
+    }
   }
 }
 

@@ -116,6 +116,12 @@ export type StatsUser = {
   lastSeen: number
 }
 
+export type PointsSummary = {
+  total: StatsPeriod
+  events: Array<{ key: string; label: string; points: StatsPeriod; count: StatsPeriod }>
+  users: Array<{ userId: string; name: string; points: StatsPeriod; count: StatsPeriod }>
+}
+
 export type StatsPayload = {
   ok: boolean
   error?: string
@@ -123,6 +129,7 @@ export type StatsPayload = {
   activeVoice: number
   activeSessions?: Array<{ userId: string; at: number }>
   updatedAt: number
+  points?: PointsSummary
 }
 
 export type HireRecord = {
