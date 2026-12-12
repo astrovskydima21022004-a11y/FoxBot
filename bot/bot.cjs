@@ -1981,7 +1981,12 @@ async function handleInteraction(interaction) {
     }
     if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
     if (interaction.customId === 'mystats:open') return showMyStats(interaction)
-    if (interaction.customId === 'mystats:refresh') return refreshMyStats(interaction)
+    if (interaction.customId.startsWith('mystats:period:')) {
+      return updateMyStats(interaction, interaction.customId.split(':')[2])
+    }
+    if (interaction.customId.startsWith('mystats:refresh:')) {
+      return updateMyStats(interaction, interaction.customId.split(':')[2])
+    }
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
@@ -3366,7 +3371,21 @@ function myStatsSnapshot(guild, member) {
   return { reportCounts, hireCounts, voice, acceptedAt: matchedHire?.createdAt || null }
 }
 
-function buildMyStatsEmbed(guild, member) {
+const MYSTATS_PERIODS = [
+  ['week', 'Неделя'],
+  ['month', 'Месяц'],
+  ['all', 'Всё время']
+]
+
+function normalizeMyStatsPeriod(value) {
+  return ['week', 'month', 'all'].includes(String(value)) ? String(value) : 'week'
+}
+
+function myStatsPeriodLabel(period) {
+  return MYSTATS_PERIODS.find(([id]) => id === period)?.[1] || 'Неделя'
+}
+
+function buildMyStatsEmbed(guild, member, period = 'week') {
   const snapshot = myStatsSnapshot(guild, member)
   const joinedAt = member.joinedAt ? fmtDateMsk(member.joinedAt) : '—'
   const acceptedLine = snapshot.acceptedAt
@@ -3380,27 +3399,36 @@ function buildMyStatsEmbed(guild, member) {
       iconURL: member.user?.displayAvatarURL?.({ size: 128 })
     })
     .setTitle('Моя статистика')
+    .setDescription(`**${myStatsPeriodLabel(period)}**`)
     .addFields(
       { name: 'Дата принятия', value: acceptedLine },
-      {
-        name: 'Отчёты',
-        value: `Неделя: **${snapshot.reportCounts.week}**\nМесяц: **${snapshot.reportCounts.month}**\nВсё время: **${snapshot.reportCounts.all}**`,
-        inline: true
-      },
-      {
-        name: 'Принял людей',
-        value: `Неделя: **${snapshot.hireCounts.week}**\nМесяц: **${snapshot.hireCounts.month}**\nВсё время: **${snapshot.hireCounts.all}**`,
-        inline: true
-      },
-      {
-        name: 'Голосовой чат',
-        value: `Неделя: **${fmtDurationMsk(snapshot.voice.week)}**\nМесяц: **${fmtDurationMsk(snapshot.voice.month)}**\nВсё время: **${fmtDurationMsk(snapshot.voice.all)}**`,
-        inline: true
-      }
+      { name: 'Отчёты', value: `**${snapshot.reportCounts[period] ?? 0}**`, inline: true },
+      { name: 'Принял людей', value: `**${snapshot.hireCounts[period] ?? 0}**`, inline: true },
+      { name: 'Голосовой чат', value: `**${fmtDurationMsk(snapshot.voice[period])}**`, inline: true }
     )
     .setFooter({
-      text: `FoxBot • данные на ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
+      text: `FoxBot • ${myStatsPeriodLabel(period)} • данные на ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
     })
+}
+
+function myStatsRow(period) {
+  const row = new ActionRowBuilder()
+  for (const [id, label] of MYSTATS_PERIODS) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`mystats:period:${id}`)
+        .setLabel(label)
+        .setStyle(id === period ? ButtonStyle.Primary : ButtonStyle.Secondary)
+    )
+  }
+  row.addComponents(
+    new ButtonBuilder()
+      .setCustomId(`mystats:refresh:${period}`)
+      .setLabel('Обновить')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🔄')
+  )
+  return row
 }
 
 async function showMyStats(interaction) {
@@ -3408,20 +3436,21 @@ async function showMyStats(interaction) {
   if (!member || !interaction.guild) {
     return interaction.reply({ content: 'Не удалось определить участника.', ephemeral: true })
   }
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('mystats:refresh').setLabel('Обновить').setStyle(ButtonStyle.Secondary).setEmoji('🔄')
-  )
   return interaction.reply({
-    embeds: [buildMyStatsEmbed(interaction.guild, member)],
-    components: [row],
+    embeds: [buildMyStatsEmbed(interaction.guild, member, 'week')],
+    components: [myStatsRow('week')],
     ephemeral: true
   })
 }
 
-async function refreshMyStats(interaction) {
+async function updateMyStats(interaction, period) {
   const member = interaction.member
   if (!member || !interaction.guild) return interaction.deferUpdate().catch(() => {})
-  return interaction.update({ embeds: [buildMyStatsEmbed(interaction.guild, member)] })
+  const normalized = normalizeMyStatsPeriod(period)
+  return interaction.update({
+    embeds: [buildMyStatsEmbed(interaction.guild, member, normalized)],
+    components: [myStatsRow(normalized)]
+  })
 }
 
 function myStatsPanelEmbed() {
