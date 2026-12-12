@@ -6,6 +6,7 @@ const path = require('node:path')
 const DEFAULT_CONFIG = {
   rates: {},
   hireRate: 0,
+  reportRate: 0,
   voiceTiers: [
     { hours: 10, amount: 0 },
     { hours: 20, amount: 0 }
@@ -52,6 +53,7 @@ function normalizeConfig(input) {
   return {
     rates,
     hireRate: num(raw.hireRate, 0),
+    reportRate: num(raw.reportRate, 0),
     voiceTiers: tiers.length ? tiers : DEFAULT_CONFIG.voiceTiers.map(tier => ({ ...tier }))
   }
 }

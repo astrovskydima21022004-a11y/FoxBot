@@ -3751,7 +3751,7 @@ function buildPremiumReport(weekOffset = 0) {
     const key = String(id || '')
     if (!key) return null
     if (!users.has(key)) {
-      users.set(key, { userId: key, name: String(name || key), activities: {}, hires: 0, voiceMs: 0, shots: {} })
+      users.set(key, { userId: key, name: String(name || key), activities: {}, hires: 0, reports: 0, reportUrls: [], voiceMs: 0, shots: {} })
     }
     return users.get(key)
   }
@@ -3780,6 +3780,15 @@ function buildPremiumReport(weekOffset = 0) {
     if (weekMs <= 0) continue
     const user = ensure(entry.userId, entry.name)
     if (user) user.voiceMs = weekMs
+  }
+
+  for (const report of reportsFor(guild.id)) {
+    if (!inRange(report.createdAt)) continue
+    const user = ensure(report.userId, report.displayName || report.username)
+    if (!user) continue
+    user.reports += 1
+    const url = report.participationUrl || report.successUrl
+    if (url) user.reportUrls.push(url)
   }
 
   const result = []
@@ -3827,6 +3836,28 @@ function buildPremiumReport(weekOffset = 0) {
         total: removed ? 0 : count * unit,
         removed,
         shots: user.shots.hires || []
+      })
+    }
+
+    if (user.reports > 0) {
+      const rawCount = user.reports
+      const count =
+        adj.counts.reports !== undefined
+          ? Math.min(rawCount, Math.max(0, Math.round(Number(adj.counts.reports) || 0)))
+          : rawCount
+      const unit = Number(config.reportRate || 0)
+      const removed = Boolean(adj.removed.reports)
+      items.push({
+        id: 'reports',
+        kind: 'reports',
+        label: 'Отчёт о событиях',
+        count,
+        rawCount,
+        unit,
+        total: removed ? 0 : count * unit,
+        removed,
+        shots: [],
+        urls: user.reportUrls
       })
     }
 

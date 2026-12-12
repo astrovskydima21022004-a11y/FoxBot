@@ -199,6 +199,19 @@ export default function Premiums() {
                 </span>
               </label>
 
+              <label className="mt-1 flex items-center gap-2 text-[9px] text-white/55">
+                <span className="min-w-0 flex-1 truncate">За отчёт о событиях</span>
+                <span className="w-24 shrink-0">
+                  <input
+                    type="number"
+                    min={0}
+                    value={draft.reportRate}
+                    onChange={event => setDraft({ ...draft, reportRate: Math.max(0, Number(event.target.value) || 0) })}
+                    className="fox-input h-7 w-full px-2 text-right font-mono text-[9px]"
+                  />
+                </span>
+              </label>
+
               <div className="mt-2 text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Голос за неделю</div>
               {draft.voiceTiers.map((tier, index) => (
                 <div key={index} className="flex items-center gap-1.5">
@@ -325,6 +338,13 @@ export default function Premiums() {
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.shots.slice(0, 6).map(shotId => (
                               <Shot key={shotId} id={shotId} api={api} />
+                            ))}
+                          </div>
+                        )}
+                        {item.urls && item.urls.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {item.urls.slice(0, 6).map(url => (
+                              <img key={url} src={url} alt="" className="h-10 w-14 rounded-[5px] border border-white/[0.08] object-cover" />
                             ))}
                           </div>
                         )}

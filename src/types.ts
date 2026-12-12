@@ -326,7 +326,7 @@ export type ActivityPayload = {
 
 export type PremiumItem = {
   id: string
-  kind: 'activity' | 'hires' | 'voice'
+  kind: 'activity' | 'hires' | 'reports' | 'voice'
   label: string
   count: number
   rawCount: number
@@ -334,6 +334,7 @@ export type PremiumItem = {
   total: number
   removed: boolean
   shots: string[]
+  urls?: string[]
 }
 
 export type PremiumUser = {
@@ -346,6 +347,7 @@ export type PremiumUser = {
 export type PremiumConfig = {
   rates: Record<string, number>
   hireRate: number
+  reportRate: number
   voiceTiers: Array<{ hours: number; amount: number }>
 }
 
