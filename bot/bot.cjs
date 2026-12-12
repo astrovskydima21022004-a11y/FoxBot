@@ -1476,6 +1476,7 @@ async function startBot(token, onState) {
         await ensureMyStatsPanel(guild).catch(() => {})
         await ensureActivityPanel(guild).catch(() => {})
         await ensurePremiumPanel(guild).catch(() => {})
+        await syncDepartmentThreadsOwner(guild).catch(() => {})
       }
       startDigestScheduler()
       push()
@@ -1987,6 +1988,8 @@ async function handleInteraction(interaction) {
     if (interaction.customId.startsWith('dept:open:')) {
       return showDepartmentModal(interaction, String(interaction.customId).split(':')[2] || '')
     }
+    if (interaction.customId.startsWith('dept:accept:')) return startDepartmentAccept(interaction)
+    if (interaction.customId.startsWith('dept:reject:')) return rejectDepartment(interaction)
     if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
     if (interaction.customId === 'mystats:open') return showMyStats(interaction)
     if (interaction.customId === 'activity:add') return showActivityPicker(interaction)
@@ -2017,6 +2020,11 @@ async function handleInteraction(interaction) {
   if (interaction.isStringSelectMenu() && interaction.customId === 'activity:pick') {
     log('info', 'interaction', `Выбор активности (${user}): ${interaction.values?.[0] || ''}`)
     return showActivityModal(interaction, interaction.values?.[0] || '')
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('dept:roles:')) {
+    const [, , deptKey = '', applicantId = ''] = String(interaction.customId).split(':')
+    return applyDepartmentRoles(interaction, deptKey, applicantId, interaction.values || [])
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('apply:modal:')) {
@@ -3055,6 +3063,9 @@ async function handleDepartmentSubmit(interaction) {
       reason: 'Заявка в отдел'
     })
     await thread.members.add(interaction.user.id).catch(() => {})
+    if (guild.ownerId && guild.ownerId !== interaction.user.id) {
+      await thread.members.add(guild.ownerId).catch(() => {})
+    }
     if (role) {
       const withRole = guild.members.cache
         .filter(member => member.roles?.cache?.has(role.id))
@@ -3084,7 +3095,21 @@ async function handleDepartmentSubmit(interaction) {
   if (role) payload.content = `<@&${role.id}>`
 
   const target = thread || threadsChannel
-  await target.send(payload)
+  const decisionRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`dept:accept:${dept.key}:${user.id}`)
+      .setLabel('Принять')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`dept:reject:${dept.key}:${user.id}`)
+      .setLabel('Отказать')
+      .setStyle(ButtonStyle.Danger)
+  )
+  if (thread) {
+    await target.send({ ...payload, components: [decisionRow] })
+  } else {
+    await target.send(payload)
+  }
 
   log('info', 'application', `Заявка в отдел ${dept.title} от ${user.tag || user.username}`, {
     guildId: guild.id,
@@ -3100,6 +3125,133 @@ async function handleDepartmentSubmit(interaction) {
     content: thread ? `✅ Заявка отправлена: <#${thread.id}>` : '✅ Заявка отправлена в канал отдела.',
     ephemeral: true
   })
+}
+
+function canManageDepartment(interaction, dept) {
+  const guild = interaction.guild
+  const member = interaction.member
+  if (!guild || !member) return false
+  if (String(member.id) === String(guild.ownerId)) return true
+  if (member.permissions?.has?.(PermissionFlagsBits.ManageThreads)) return true
+  const role = findDepartmentRole(guild, dept)
+  return Boolean(role && member.roles?.cache?.has(role.id))
+}
+
+function departmentRoleOptions(guild, dept) {
+  const config = departments.get()
+  const norm = value => normalizeChannelName(value)
+  const group = (config.groups || []).find(item => {
+    const name = norm(item.name)
+    return name && (name === norm(dept.title) || name === norm(dept.label) || norm(dept.title).includes(name) || name.includes(norm(dept.title)))
+  })
+  const deptRole = findDepartmentRole(guild, dept)
+  const ids = new Set(group?.roleIds || [])
+  if (deptRole) ids.delete(deptRole.id)
+  return [...ids].map(id => guild.roles.cache.get(id)).filter(Boolean)
+}
+
+async function startDepartmentAccept(interaction) {
+  const [, , key = '', applicantId = ''] = String(interaction.customId).split(':')
+  const guild = interaction.guild
+  const dept = departments.get().departments.find(item => item.key === key)
+  if (!guild || !dept) return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
+  if (!canManageDepartment(interaction, dept)) {
+    return interaction.reply({ content: 'Нет прав для обработки заявки в этот отдел.', ephemeral: true })
+  }
+
+  const options = departmentRoleOptions(guild, dept).slice(0, 25)
+  if (!options.length) {
+    return applyDepartmentRoles(interaction, key, applicantId, [], true)
+  }
+
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`dept:roles:${key}:${applicantId}`)
+    .setPlaceholder('Выберите роли отдела')
+    .setMinValues(1)
+    .setMaxValues(Math.min(25, options.length))
+    .addOptions(options.map(role => ({ label: role.name.slice(0, 100), value: role.id })))
+
+  return interaction.reply({
+    content: `Выберите роли, которые выдать кандидату (<@${applicantId}>):`,
+    components: [new ActionRowBuilder().addComponents(menu)],
+    ephemeral: true
+  })
+}
+
+async function applyDepartmentRoles(interaction, key, applicantId, selected, direct = false) {
+  const guild = interaction.guild
+  const dept = departments.get().departments.find(item => item.key === key)
+  if (direct) await interaction.deferReply({ ephemeral: true }).catch(() => {})
+  const fail = content =>
+    direct ? interaction.editReply({ content }) : interaction.reply({ content, ephemeral: true })
+  if (!guild || !dept) {
+    return fail('Отдел не найден.')
+  }
+  if (!canManageDepartment(interaction, dept)) {
+    return fail('Нет прав для выдачи ролей.')
+  }
+
+  const member = await guild.members.fetch(String(applicantId)).catch(() => null)
+  if (!member) {
+    return fail('Кандидат больше не на сервере.')
+  }
+
+  const me = guild.members.me
+  const deptRole = findDepartmentRole(guild, dept)
+  const roles = selected.map(roleId => guild.roles.cache.get(roleId)).filter(Boolean)
+  const all = [...new Set([...roles, ...(deptRole ? [deptRole] : [])])].filter(
+    role => !role.managed && (!me || role.position < me.roles.highest.position)
+  )
+
+  try {
+    if (all.length) await member.roles.add(all, 'Заявка в отдел принята')
+  } catch (error) {
+    return fail(`Не удалось выдать роли: ${friendly(error?.message || error)}`)
+  }
+
+  log('info', 'application', `Заявка в отдел ${dept.title} принята: ${member.user?.tag || member.id}`, {
+    guildId: guild.id,
+    department: dept.key,
+    roles: all.map(role => role.name)
+  })
+  push()
+
+  const content = `✅ Заявка принята. Выданы роли: ${all.map(role => role.name).join(', ') || 'нет'}. Ветка удаляется…`
+  if (direct) await interaction.editReply({ content, components: [] })
+  else await interaction.update({ content, components: [] })
+
+  setTimeout(() => {
+    interaction.channel?.delete('Заявка в отдел принята').catch(() => {})
+  }, 2500)
+}
+
+async function rejectDepartment(interaction) {
+  const [, , key = ''] = String(interaction.customId).split(':')
+  const guild = interaction.guild
+  const dept = departments.get().departments.find(item => item.key === key)
+  if (!guild || !dept) return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
+  if (!canManageDepartment(interaction, dept)) {
+    return interaction.reply({ content: 'Нет прав для обработки заявки в этот отдел.', ephemeral: true })
+  }
+  log('info', 'application', `Заявка в отдел ${dept.title} отклонена`, { guildId: guild.id, department: dept.key })
+  await interaction.reply({ content: 'Заявка отклонена. Ветка удаляется…', ephemeral: true })
+  setTimeout(() => {
+    interaction.channel?.delete('Заявка в отдел отклонена').catch(() => {})
+  }, 2500)
+}
+
+async function syncDepartmentThreadsOwner(guild) {
+  if (!guild?.ownerId) return
+  const channel = findDepartmentChannel(guild)
+  if (!channel) return
+  const threadsChannel = findThreadsChannel(guild, channel)
+  if (!threadsChannel?.threads) return
+  try {
+    const active = await threadsChannel.threads.fetchActive()
+    for (const thread of active.threads.values()) {
+      await thread.members.add(guild.ownerId).catch(() => {})
+    }
+  } catch {}
 }
 
 function findPromotionChannel(guild) {
