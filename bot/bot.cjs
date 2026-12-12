@@ -28,6 +28,7 @@ const departments = require('./departments.cjs')
 const promotions = require('./promotions.cjs')
 const antileak = require('./antileak.cjs')
 const mystats = require('./mystats.cjs')
+const activity = require('./activity.cjs')
 
 let client = null
 let emit = () => {}
@@ -1019,6 +1020,7 @@ async function teardown() {
   promotions.flush()
   antileak.flush()
   mystats.flush()
+  activity.flush()
   channelSnapshots.clear()
   const old = client
   client = null
@@ -1041,6 +1043,7 @@ async function startBot(token, onState) {
     promotions.init(getDataDir())
     antileak.init(getDataDir())
     mystats.init(getDataDir())
+    activity.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1468,6 +1471,7 @@ async function startBot(token, onState) {
         await ensureApplyPanel(guild).catch(() => {})
         await ensureReportPanel(guild).catch(() => {})
         await ensureMyStatsPanel(guild).catch(() => {})
+        await ensureActivityPanel(guild).catch(() => {})
       }
       startDigestScheduler()
       push()
@@ -1981,6 +1985,7 @@ async function handleInteraction(interaction) {
     }
     if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
     if (interaction.customId === 'mystats:open') return showMyStats(interaction)
+    if (interaction.customId === 'activity:add') return showActivityPicker(interaction)
     if (interaction.customId.startsWith('mystats:period:')) {
       return updateMyStats(interaction, interaction.customId.split(':')[2])
     }
@@ -2002,6 +2007,11 @@ async function handleInteraction(interaction) {
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('report:pick:')) {
     log('info', 'interaction', `Выбор события (${user}): ${interaction.values?.[0] || ''}`)
     return handleReportSelect(interaction)
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId === 'activity:pick') {
+    log('info', 'interaction', `Выбор активности (${user}): ${interaction.values?.[0] || ''}`)
+    return showActivityModal(interaction, interaction.values?.[0] || '')
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('apply:modal:')) {
@@ -2027,6 +2037,11 @@ async function handleInteraction(interaction) {
   if (interaction.isModalSubmit() && interaction.customId === 'promo:modal') {
     log('info', 'interaction', `Заявка на повышение (${user})`)
     return handlePromotionSubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('activity:modal:')) {
+    log('info', 'interaction', `Активность (${user}): ${interaction.customId.split(':')[2] || ''}`)
+    return handleActivitySubmit(interaction)
   }
 }
 
@@ -3404,7 +3419,8 @@ function buildMyStatsEmbed(guild, member, period = 'week') {
       { name: 'Дата принятия', value: acceptedLine },
       { name: 'Отчёты', value: `**${snapshot.reportCounts[period] ?? 0}**`, inline: true },
       { name: 'Принял людей', value: `**${snapshot.hireCounts[period] ?? 0}**`, inline: true },
-      { name: 'Голосовой чат', value: `**${fmtDurationMsk(snapshot.voice[period])}**`, inline: true }
+      { name: 'Голосовой чат', value: `**${fmtDurationMsk(snapshot.voice[period])}**`, inline: true },
+      { name: 'Активность', value: truncate(activityLineFor(guild, member, period), 1024) }
     )
     .setFooter({
       text: `FoxBot • ${myStatsPeriodLabel(period)} • данные на ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
@@ -3500,6 +3516,180 @@ async function publishMyStatsPanel() {
   const guild = currentGuild()
   if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   return ensureMyStatsPanel(guild)
+}
+
+const MY_ACTIVITY_EVENTS = [
+  { key: 'bizwar_participation', label: 'Участие в бизваре' },
+  { key: 'raid_participation', label: 'Участие в налёте' },
+  { key: 'supply_participation', label: 'Участие в поставке/ограблении' },
+  { key: 'airdrop_war_participation', label: 'Участие в войне за AIRDROP' },
+  { key: 'kraz_war_participation', label: 'Участие в войне за КРАЗ' },
+  { key: 'fsin_capture_participation', label: 'Участие в захвате ФСИНа' },
+  { key: 'razboy_participation', label: 'Участие в Разбоях' },
+  { key: 'robbery_participation', label: 'Участие в Грабежах' },
+  { key: 'city_participation', label: 'Участие в Городах' },
+  { key: 'capture_participation', label: 'Участие в точках' },
+  { key: 'enterprise_participation', label: 'Участие в предприятиях' }
+]
+
+function activityLineFor(guild, member, period) {
+  const counts = activity.userCounts(guild.id, member.id)
+  const bucket = counts[period] || {}
+  const parts = MY_ACTIVITY_EVENTS.map(event => ({
+    label: event.label,
+    count: Number(bucket[event.key]) || 0
+  })).filter(item => item.count > 0)
+  if (!parts.length) return 'нет'
+  return parts.map(item => `${item.label}: **${item.count}**`).join('\n')
+}
+
+function findMyActivityChannel(guild) {
+  if (!guild) return null
+  return [...guild.channels.cache.values()].find(channel => {
+    if (!channel.isTextBased?.()) return false
+    const name = normalizeChannelName(channel.name)
+    return name.includes('мояактивность') || (name.includes('моя') && name.includes('активность'))
+  }) || null
+}
+
+function activityPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0xf0b429)
+    .setTitle('Моя активность')
+    .setDescription(
+      'Участвуете в событиях? Нажмите кнопку, выберите активность и приложите скриншот — бот сохранит его, а количество участий появится в «Моей статистике».'
+    )
+    .setFooter({ text: 'FoxBot • личная активность' })
+}
+
+function activityPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('activity:add')
+      .setLabel('Добавить активность')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('⭐')
+  )
+}
+
+async function ensureActivityPanel(guild) {
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channel = findMyActivityChannel(guild)
+  if (!channel) return { ok: false, error: 'Канал «моя-активность» не найден.' }
+  const payload = { embeds: [activityPanelEmbed()], components: [activityPanelRow()] }
+  const saved = activity.getPanel()
+  try {
+    if (saved?.messageId && String(saved.channelId) === String(channel.id)) {
+      const message = await channel.messages.fetch(saved.messageId).catch(() => null)
+      if (message) {
+        await message.edit(payload)
+        return { ok: true, channelId: channel.id, messageId: message.id }
+      }
+    }
+    const message = await channel.send(payload)
+    activity.setPanel({ channelId: channel.id, messageId: message.id })
+    return { ok: true, channelId: channel.id, messageId: message.id }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function publishActivityPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  return ensureActivityPanel(guild)
+}
+
+async function showActivityPicker(interaction) {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('activity:pick')
+    .setPlaceholder('Выберите активность')
+    .addOptions(MY_ACTIVITY_EVENTS.map(event => ({ label: event.label.slice(0, 100), value: event.key })))
+  return interaction.reply({
+    content: 'Что добавляем?',
+    components: [new ActionRowBuilder().addComponents(menu)],
+    ephemeral: true
+  })
+}
+
+async function showActivityModal(interaction, key) {
+  const event = MY_ACTIVITY_EVENTS.find(item => item.key === String(key)) || MY_ACTIVITY_EVENTS[0]
+  const modal = new ModalBuilder().setCustomId(`activity:modal:${event.key}`).setTitle('Добавить активность')
+  modal.addComponents(
+    new LabelBuilder()
+      .setLabel('Скриншот')
+      .setDescription(`Активность: ${event.label}`)
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('screenshot')
+          .setMinValues(1)
+          .setMaxValues(1)
+          .setRequired(true)
+          .setFileTypes('image')
+      )
+  )
+  await interaction.showModal(modal)
+}
+
+async function handleActivitySubmit(interaction) {
+  const key = String(interaction.customId).split(':')[2]
+  const event = MY_ACTIVITY_EVENTS.find(item => item.key === key)
+  if (!event) return interaction.reply({ content: 'Активность не найдена.', ephemeral: true })
+
+  const uploaded = interaction.fields.getUploadedFiles('screenshot')
+  const attachment = uploaded?.first?.()
+  if (!attachment?.url) {
+    return interaction.reply({ content: 'Не удалось получить скриншот.', ephemeral: true })
+  }
+
+  let buffer = null
+  try {
+    const response = await fetch(attachment.url)
+    if (response.ok) buffer = Buffer.from(await response.arrayBuffer())
+  } catch {}
+  if (!buffer?.length) {
+    return interaction.reply({ content: 'Скриншот не загрузился, попробуйте ещё раз.', ephemeral: true })
+  }
+  if (buffer.length > 8 * 1024 * 1024) {
+    return interaction.reply({ content: 'Скриншот больше 8 МБ.', ephemeral: true })
+  }
+
+  const extMatch = /\.([a-zA-Z0-9]{2,5})$/.exec(String(attachment.name || ''))
+  activity.add({
+    guildId: interaction.guild.id,
+    userId: interaction.user.id,
+    username: interaction.user.tag || interaction.user.username,
+    displayName: interaction.member?.displayName || interaction.user.username,
+    key: event.key,
+    label: event.label,
+    buffer,
+    ext: extMatch ? extMatch[1] : 'png'
+  })
+  log('info', 'application', `Активность добавлена: ${event.label} · ${interaction.user.tag || interaction.user.username}`, {
+    guildId: interaction.guild.id
+  })
+  push()
+  return interaction.reply({ content: `✅ Активность «${event.label}» добавлена.`, ephemeral: true })
+}
+
+function getActivity() {
+  const guild = currentGuild()
+  const records = activity.list(guild?.id || '').map(({ mime, size, ...rest }) => rest)
+  return { ok: true, records }
+}
+
+function deleteActivity(id) {
+  const removed = activity.remove(id)
+  if (!removed) return { ok: false, error: 'Запись не найдена.' }
+  log('warn', 'application', 'Активность удалена', { id: String(id) })
+  push()
+  return { ok: true }
+}
+
+function getActivityImage(id) {
+  const file = activity.image(id)
+  if (!file) return { ok: false, error: 'Скриншот не найден.' }
+  return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
 function findHireLogChannel(guild) {
@@ -3710,6 +3900,10 @@ module.exports = {
   clearAntiLeakWarnings,
   deleteReport,
   publishMyStatsPanel,
+  publishActivityPanel,
+  getActivity,
+  deleteActivity,
+  getActivityImage,
   getStats,
   isRunning,
   waitReady,

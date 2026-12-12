@@ -31,6 +31,10 @@ const {
   clearAntiLeakWarnings,
   deleteReport,
   publishMyStatsPanel,
+  publishActivityPanel,
+  getActivity,
+  deleteActivity,
+  getActivityImage,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -924,6 +928,50 @@ ipcMain.handle('mystats:panel:publish', async () => {
     }
   }
   return publishMyStatsPanel()
+})
+
+ipcMain.handle('activity:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/activity', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error), records: [] }
+    }
+  }
+  return getActivity()
+})
+
+ipcMain.handle('activity:image', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/activity/${encodeURIComponent(String(id))}/image`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getActivityImage(id)
+})
+
+ipcMain.handle('activity:delete', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/activity/${encodeURIComponent(String(id))}/delete`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return deleteActivity(id)
+})
+
+ipcMain.handle('activity:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/activity/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishActivityPanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

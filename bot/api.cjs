@@ -106,6 +106,15 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getAntiLeak())
       }
 
+      if (req.method === 'GET' && pathname === '/api/activity') {
+        return sendJson(res, 200, bot.getActivity())
+      }
+
+      const activityImage = pathname.match(/^\/api\/activity\/([^/]+)\/image$/)
+      if (req.method === 'GET' && activityImage) {
+        return sendJson(res, 200, bot.getActivityImage(decodeURIComponent(activityImage[1])))
+      }
+
       const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)
       if (req.method === 'GET' && promoShot) {
         return sendJson(res, 200, bot.getPromotionScreenshot(decodeURIComponent(promoShot[1])))
@@ -216,6 +225,15 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
 
       if (req.method === 'POST' && pathname === '/api/mystats/panel/publish') {
         return sendJson(res, 200, normalizeResult(await bot.publishMyStatsPanel()))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/activity/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishActivityPanel()))
+      }
+
+      const activityDelete = pathname.match(/^\/api\/activity\/([^/]+)\/delete$/)
+      if (req.method === 'POST' && activityDelete) {
+        return sendJson(res, 200, normalizeResult(bot.deleteActivity(decodeURIComponent(activityDelete[1]))))
       }
 
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)

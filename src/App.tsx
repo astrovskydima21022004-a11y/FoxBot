@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity as ActivityGlyph,
   AlertTriangle,
   Bot,
   Check,
@@ -44,10 +45,11 @@ import Hires from './pages/Hires'
 import Departments from './pages/Departments'
 import Promotions from './pages/Promotions'
 import Points from './pages/Points'
+import ActivityPage from './pages/Activity'
 import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'hires' | 'departments' | 'promotions' | 'logs'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'activity' | 'hires' | 'departments' | 'promotions' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -62,6 +64,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'announcements', label: 'Объявления', hint: 'Отправка важных объявлений', icon: Send },
   { id: 'statistics', label: 'Статистика', hint: 'Активность участников', icon: BarChart3 },
   { id: 'points', label: 'Балловая система', hint: 'Баллы за неделю и отчёт по событиям', icon: Award },
+  { id: 'activity', label: 'Активность членов', hint: 'Скриншоты участия из «моя-активность»', icon: ActivityGlyph },
   { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
 ]
 
@@ -1546,6 +1549,7 @@ export default function App() {
                   {tab === 'announcements' && <Announcements state={state} guild={guild} />}
                   {tab === 'statistics' && <Statistics guild={guild} />}
                   {tab === 'points' && <Points state={state} guild={guild} />}
+                  {tab === 'activity' && <ActivityPage guild={guild} />}
                   {tab === 'logs' && <Logs state={state} />}
                 </div>
               )}

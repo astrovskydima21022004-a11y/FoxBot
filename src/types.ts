@@ -307,6 +307,23 @@ export type ReportGenerateGroup = {
   items: ReportScreenshotItem[]
 }
 
+export type ActivityRecord = {
+  id: string
+  guildId: string
+  userId: string
+  username: string
+  displayName: string
+  key: string
+  label: string
+  createdAt: string
+}
+
+export type ActivityPayload = {
+  ok: boolean
+  error?: string
+  records: ActivityRecord[]
+}
+
 export type ReportGeneratePayload = {
   root: string
   weekLabel: string
@@ -429,6 +446,10 @@ export type FoxBridge = {
   openPath: (target: string) => Promise<{ ok: boolean; error?: string }>
   deleteReport: (id: string) => Promise<ActionResult>
   publishMyStatsPanel: () => Promise<ActionResult & { channelId?: string; messageId?: string }>
+  getActivity: () => Promise<ActivityPayload>
+  getActivityImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
+  deleteActivity: (id: string) => Promise<ActionResult>
+  publishActivityPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>
