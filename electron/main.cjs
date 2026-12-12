@@ -37,6 +37,13 @@ const {
 const DEV_URL = process.env.FOXBOT_DEV_URL || ''
 const isDev = Boolean(DEV_URL)
 
+process.on('unhandledRejection', reason => {
+  console.error('[FoxBot] Необработанная ошибка:', reason)
+})
+process.on('uncaughtException', error => {
+  console.error('[FoxBot] Критическая ошибка:', error)
+})
+
 const APP_ICON = app.isPackaged
   ? path.join(process.resourcesPath, 'icon.ico')
   : path.join(__dirname, '..', 'build', 'icon.ico')
@@ -267,16 +274,35 @@ async function remoteRequest(pathname, { method = 'POST', body } = {}) {
 function startRemotePolling() {
   stopRemotePolling()
   if (!readRemoteConfig()) return
+  let busy = false
+  let fullLoaded = false
   const tick = async () => {
+    if (busy) return
+    busy = true
     try {
-      const state = await remoteRequest('/api/state', { method: 'GET' })
-      emitState({ ...state, remote: true, configured: true })
+      const light = fullLoaded
+      const state = await remoteRequest(light ? '/api/state?light=1' : '/api/state', { method: 'GET' })
+      if (light) {
+        const previous = lastState || {}
+        emitState({
+          ...previous,
+          ...state,
+          guild: state.guild ? { ...(previous.guild || {}), ...state.guild } : state.guild,
+          remote: true,
+          configured: true
+        })
+      } else {
+        emitState({ ...state, remote: true, configured: true })
+        fullLoaded = true
+      }
     } catch (error) {
       emitState({ ...emptyState(String(error?.message || error)), remote: true, configured: true })
+    } finally {
+      busy = false
     }
   }
   tick()
-  remoteTimer = setInterval(tick, 3000)
+  remoteTimer = setInterval(tick, 5000)
   if (remoteTimer.unref) remoteTimer.unref()
 }
 

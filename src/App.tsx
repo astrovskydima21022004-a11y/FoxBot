@@ -1452,6 +1452,20 @@ export default function App() {
     setTab('overview')
   }, [state.guildId])
 
+  useEffect(() => {
+    if (!api) return
+    let alive = true
+    api
+      .status()
+      .then(next => {
+        if (alive && next) setState(next)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [tab, api])
+
   const guild = state.guild
   const roleMap = useMemo(() => new Map((guild?.roles ?? []).map(role => [role.id, role])), [guild?.roles])
   const selectedMember = guild?.members.find(member => member.id === selectedMemberId) ?? null

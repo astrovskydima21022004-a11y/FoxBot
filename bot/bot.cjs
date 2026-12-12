@@ -942,6 +942,68 @@ function buildState() {
   }
 }
 
+function buildLightState() {
+  if (!client) {
+    return {
+      configured: true,
+      running: false,
+      ready: false,
+      starting,
+      error: errorText,
+      bot: null,
+      guilds: [],
+      guildId: null,
+      guild: null,
+      warnings: antileak.warnings()
+    }
+  }
+  if (selectedGuildId === '' && client.guilds.cache.size) {
+    const first = client.guilds.cache.first()
+    if (first) selectedGuildId = first.id
+  }
+  const guilds = [...client.guilds.cache.values()]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(guild => ({
+      id: guild.id,
+      name: guild.name,
+      icon: guild.iconURL({ size: 128 }) || null,
+      members: guild.memberCount
+    }))
+  const guild = selectedGuildId ? client.guilds.cache.get(selectedGuildId) : null
+  const me = client.user
+  return {
+    configured: true,
+    running: true,
+    ready: client.isReady(),
+    starting,
+    error: errorText,
+    bot: me
+      ? {
+          id: me.id,
+          name: me.username,
+          discriminator: me.discriminator,
+          avatar: me.displayAvatarURL({ size: 128 })
+        }
+      : null,
+    guilds,
+    guildId: selectedGuildId || null,
+    guild: guild
+      ? {
+          id: guild.id,
+          name: guild.name,
+          icon: guild.iconURL({ size: 256 }) || null,
+          description: guild.description || null,
+          memberCount: guild.memberCount,
+          cachedMembers: guild.members.cache?.size || 0,
+          ownerId: guild.ownerId,
+          botRolePosition: guild.members.me?.roles.highest.position || 0,
+          createdAt: guild.createdAt ? guild.createdAt.toISOString() : null
+        }
+      : null,
+    warnings: antileak.warnings()
+  }
+}
+
 function push() {
   try {
     emit(buildState())
@@ -986,7 +1048,19 @@ async function startBot(token, onState) {
       ]
     })
 
-    client.on(Events.ClientReady, readyClient => {
+    const on = (event, handler) =>
+      client.on(event, (...args) => {
+        try {
+          const result = handler(...args)
+          if (result && typeof result.catch === 'function') {
+            result.catch(error => log('error', 'discord', friendly(error?.message || error)))
+          }
+        } catch (error) {
+          log('error', 'discord', friendly(error?.message || error))
+        }
+      })
+
+    on(Events.ClientReady, readyClient => {
       log('info', 'discord', `Бот запущен: ${readyClient.user?.tag || readyClient.user?.username}`)
       try {
         for (const guild of readyClient.guilds.cache.values()) {
@@ -1002,26 +1076,26 @@ async function startBot(token, onState) {
         }
       } catch {}
     })
-    client.on(Events.Error, err => {
+    on(Events.Error, err => {
       const message = friendly(err?.message || err)
       errorText = message
       log('error', 'discord', message)
     })
-    client.on(Events.GuildCreate, guild => {
+    on(Events.GuildCreate, guild => {
       log('info', 'guild', `Бот добавлен на сервер «${guild.name}» (${guild.id})`)
       push()
     })
-    client.on(Events.GuildDelete, guild => {
+    on(Events.GuildDelete, guild => {
       log('warn', 'guild', `Бот удалён с сервера «${guild.name}» (${guild.id})`)
       push()
     })
-    client.on(Events.GuildCreate, () => push())
-    client.on(Events.GuildMemberAdd, () => push())
-    client.on(Events.GuildMemberRemove, () => push())
-    client.on(Events.GuildMemberUpdate, () => push())
-    client.on(Events.GuildUpdate, () => push())
+    on(Events.GuildCreate, () => push())
+    on(Events.GuildMemberAdd, () => push())
+    on(Events.GuildMemberRemove, () => push())
+    on(Events.GuildMemberUpdate, () => push())
+    on(Events.GuildUpdate, () => push())
 
-    client.on(Events.MessageCreate, message => {
+    on(Events.MessageCreate, message => {
       if (!message.guild || message.system) return
       if (message.author?.bot && message.author.id === client.user?.id) return
       const author = message.author?.tag || '?'
@@ -1037,7 +1111,7 @@ async function startBot(token, onState) {
         stats.addMessage(message.author.id, message.author.tag || message.author.username || message.author.id)
       }
     })
-    client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+    on(Events.MessageUpdate, (oldMessage, newMessage) => {
       if (!newMessage?.guild || newMessage.system) return
       if (newMessage.author?.bot) return
       const was = (oldMessage?.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
@@ -1053,7 +1127,7 @@ async function startBot(token, onState) {
         channel: newMessage.channel?.name
       })
     })
-    client.on(Events.MessageDelete, async message => {
+    on(Events.MessageDelete, async message => {
       if (!message?.guild) return
       const author = message.author?.tag || message.author?.username || '?'
       const channel = message.channel?.name || '<канал>'
@@ -1071,7 +1145,7 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
     })
-    client.on(Events.MessageBulkDelete, async messages => {
+    on(Events.MessageBulkDelete, async messages => {
       const first = messages.first()
       const channel = first?.channel?.name || '<канал>'
       const actor = first?.guild && first?.channelId
@@ -1084,7 +1158,7 @@ async function startBot(token, onState) {
       })
       void securityWatch('bulkDelete', first?.guild, actor)
     })
-    client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+    on(Events.VoiceStateUpdate, async (oldState, newState) => {
       const user = newState.member?.user?.tag || oldState.member?.user?.tag || newState.id || '?'
       const userId = newState.id || oldState.id || '?'
       const oldChannel = oldState.channel
@@ -1141,7 +1215,7 @@ async function startBot(token, onState) {
         })
       }
     })
-    client.on(Events.ChannelCreate, async channel => {
+    on(Events.ChannelCreate, async channel => {
       if (!channel.guild) return
       const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelCreate, channel.id)
       const snapshot = snapshotChannel(channel)
@@ -1153,7 +1227,7 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
     })
-    client.on(Events.ChannelDelete, async channel => {
+    on(Events.ChannelDelete, async channel => {
       if (!channel.guild) return
       const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelDelete, channel.id)
       log('warn', 'channel', `Удалён канал #${channel.name}${actor ? ` · удалил: ${actor.name}` : ''}`, {
@@ -1181,7 +1255,7 @@ async function startBot(token, onState) {
         }
       }
     })
-    client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
+    on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
       if (!newChannel?.guild || !oldChannel) return
       const snapshot = snapshotChannel(newChannel)
       if (snapshot) channelSnapshots.set(newChannel.id, snapshot)
@@ -1195,25 +1269,25 @@ async function startBot(token, onState) {
         })
       }
     })
-    client.on(Events.ThreadCreate, thread => {
+    on(Events.ThreadCreate, thread => {
       if (!thread?.guild) return
       log('info', 'channel', `Создана ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
     })
-    client.on(Events.ThreadDelete, thread => {
+    on(Events.ThreadDelete, thread => {
       if (!thread?.guild) return
       log('warn', 'channel', `Удалена ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
     })
-    client.on(Events.ThreadUpdate, (oldThread, newThread) => {
+    on(Events.ThreadUpdate, (oldThread, newThread) => {
       if (!newThread?.guild || !oldThread) return
       if (oldThread.name !== newThread.name) {
         log('info', 'channel', `Ветка «${oldThread.name}» переименована в «${newThread.name}»`, { channelId: newThread.id })
       }
     })
-    client.on(Events.GuildMemberAdd, member => {
+    on(Events.GuildMemberAdd, member => {
       log('info', 'member', `Присоединился: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
       push()
     })
-    client.on(Events.GuildMemberRemove, async member => {
+    on(Events.GuildMemberRemove, async member => {
       const kicker = await auditAuthor(member.guild, AuditLogEvent.MemberKick, member.id)
       if (kicker) {
         log('warn', 'member', `Кикнут: ${member.user?.tag || member.id} · модератор: ${kicker.name}`, {
@@ -1228,7 +1302,7 @@ async function startBot(token, onState) {
       }
       push()
     })
-    client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+    on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
       if (!oldMember || !newMember) return
       const user = newMember.user?.tag || newMember.id
       if (oldMember.nickname !== newMember.nickname) {
@@ -1276,7 +1350,7 @@ async function startBot(token, onState) {
       }
       push()
     })
-    client.on(Events.GuildRoleCreate, async role => {
+    on(Events.GuildRoleCreate, async role => {
       const actor = await auditAuthor(role.guild, AuditLogEvent.RoleCreate, role.id)
       log('info', 'role', `Создана роль «${role.name}»${actor ? ` · создал: ${actor.name}` : ''}`, {
         roleId: role.id,
@@ -1284,7 +1358,7 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
     })
-    client.on(Events.GuildRoleDelete, async role => {
+    on(Events.GuildRoleDelete, async role => {
       const actor = await auditAuthor(role.guild, AuditLogEvent.RoleDelete, role.id)
       log('warn', 'role', `Удалена роль «${role.name}»${actor ? ` · удалил: ${actor.name}` : ''}`, {
         roleId: role.id,
@@ -1293,7 +1367,7 @@ async function startBot(token, onState) {
       })
       void securityWatch('roleDelete', role.guild, actor)
     })
-    client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
+    on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
       if (!oldRole || !newRole || oldRole.name === newRole.name) return
       const actor = await auditAuthor(newRole.guild, AuditLogEvent.RoleUpdate, newRole.id)
       log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»${actor ? ` · изменил: ${actor.name}` : ''}`, {
@@ -1302,7 +1376,7 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
     })
-    client.on(Events.GuildBanAdd, async ban => {
+    on(Events.GuildBanAdd, async ban => {
       const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanAdd, ban.user?.id)
       log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
         userId: ban.user?.id,
@@ -1311,7 +1385,7 @@ async function startBot(token, onState) {
       })
       void securityWatch('ban', ban.guild, actor)
     })
-    client.on(Events.GuildBanRemove, async ban => {
+    on(Events.GuildBanRemove, async ban => {
       const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanRemove, ban.user?.id)
       log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
         userId: ban.user?.id,
@@ -1319,7 +1393,7 @@ async function startBot(token, onState) {
         actorId: actor?.id
       })
     })
-    client.on(Events.MessageReactionAdd, (reaction, reactor) => {
+    on(Events.MessageReactionAdd, (reaction, reactor) => {
       if (!reaction?.message?.guild) return
       if (reactor?.bot) return
       const author = reactor?.user?.tag || '?'
@@ -1331,7 +1405,7 @@ async function startBot(token, onState) {
         emoji
       })
     })
-    client.on(Events.MessageReactionRemove, (reaction, reactor) => {
+    on(Events.MessageReactionRemove, (reaction, reactor) => {
       if (!reaction?.message?.guild) return
       if (reactor?.bot) return
       const author = reactor?.user?.tag || '?'
@@ -1343,25 +1417,25 @@ async function startBot(token, onState) {
         emoji
       })
     })
-    client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
+    on(Events.GuildUpdate, (oldGuild, newGuild) => {
       if (!oldGuild || !newGuild) return
       if (oldGuild.name !== newGuild.name) {
         log('info', 'guild', `Сервер переименован: «${oldGuild.name}» → «${newGuild.name}»`, { guildId: newGuild.id })
       }
     })
-    client.on(Events.GuildEmojiCreate, emoji => {
+    on(Events.GuildEmojiCreate, emoji => {
       log('info', 'role', `Добавлен эмодзи ${emoji.name}`, { emojiId: emoji.id })
     })
-    client.on(Events.GuildEmojiDelete, emoji => {
+    on(Events.GuildEmojiDelete, emoji => {
       log('warn', 'role', `Удалён эмодзи ${emoji.name}`, { emojiId: emoji.id })
     })
-    client.on(Events.GuildEmojiUpdate, (oldEmoji, newEmoji) => {
+    on(Events.GuildEmojiUpdate, (oldEmoji, newEmoji) => {
       if (oldEmoji && newEmoji && oldEmoji.name !== newEmoji.name) {
         log('info', 'role', `Эмодзи ${oldEmoji.name} переименован в ${newEmoji.name}`, { emojiId: newEmoji.id })
       }
     })
 
-    client.on(Events.InteractionCreate, interaction => {
+    on(Events.InteractionCreate, interaction => {
       handleInteraction(interaction).catch(async error => {
         console.error('Application interaction error:', error)
         log('error', 'interaction', String(error?.message || error))
@@ -3421,6 +3495,7 @@ module.exports = {
   isRunning,
   waitReady,
   getState: buildState,
+  getLightState: buildLightState,
   getLogs,
   clearLogs
 }

@@ -113,6 +113,11 @@ function runHeadless() {
     console.error('[FoxBot] Критическая ошибка:', error)
   })
 
+  setInterval(() => {
+    const used = Math.round(process.memoryUsage().rss / 1024 / 1024)
+    console.log(`[FoxBot] Память процесса: ${used} МБ`)
+  }, 15 * 60 * 1000).unref()
+
   bot
     .startBot(token, onState)
     .then(async () => {

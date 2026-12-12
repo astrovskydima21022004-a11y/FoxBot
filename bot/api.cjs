@@ -74,7 +74,8 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
 
     try {
       if (req.method === 'GET' && pathname === '/api/state') {
-        return sendJson(res, 200, bot.getState())
+        const light = url.searchParams.get('light') === '1'
+        return sendJson(res, 200, light ? bot.getLightState() : bot.getState())
       }
 
       if (req.method === 'GET' && pathname === '/api/logs') {
