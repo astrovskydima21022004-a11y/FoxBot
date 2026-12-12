@@ -4206,8 +4206,16 @@ async function payPremium(userId, weekOffset = 0) {
     .replace(/\{сервер\}/gi, guild.name)
 
   try {
-    for (const chunk of splitDmText(text)) {
-      await member.user.send(chunk)
+    const files = (config.payoutTemplate.images || []).map(
+      (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
+    )
+    const chunks = splitDmText(text)
+    for (let index = 0; index < chunks.length; index += 1) {
+      if (index === 0 && files.length) {
+        await member.user.send({ content: chunks[index], files })
+      } else {
+        await member.user.send(chunks[index])
+      }
     }
   } catch {
     return { ok: false, error: 'Не удалось отправить ЛС — возможно, у человека закрыты личные сообщения.' }

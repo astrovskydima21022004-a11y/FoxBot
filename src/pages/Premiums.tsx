@@ -5,6 +5,7 @@ import {
   EyeOff,
   Heading2,
   Italic,
+  Image as ImageIcon,
   Link2,
   Loader2,
   RefreshCw,
@@ -69,6 +70,7 @@ export default function Premiums() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [preview, setPreview] = useState<string | null>(null)
   const fmtRef = useRef<HTMLTextAreaElement>(null)
+  const dmFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!preview) return
@@ -91,6 +93,47 @@ export default function Premiums() {
     requestAnimationFrame(() => {
       area.focus()
       area.setSelectionRange(start + before.length, start + before.length + selected.length)
+    })
+  }
+
+  function addImages(list: FileList | File[]) {
+    if (!draft) return
+    const current = draft.payoutTemplate.images || []
+    const files = Array.from(list)
+      .filter(file => file.type.startsWith('image/'))
+      .slice(0, Math.max(0, 4 - current.length))
+    for (const file of files) {
+      const reader = new FileReader()
+      reader.onload = () => {
+        const data = String(reader.result || '').split(',')[1] || ''
+        if (!data) return
+        setDraft(state =>
+          state
+            ? {
+                ...state,
+                payoutTemplate: {
+                  ...state.payoutTemplate,
+                  images: [
+                    ...(state.payoutTemplate.images || []),
+                    { name: file.name || `image-${Date.now()}.png`, data }
+                  ].slice(0, 4)
+                }
+              }
+            : state
+        )
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
+  function removeImage(index: number) {
+    if (!draft) return
+    setDraft({
+      ...draft,
+      payoutTemplate: {
+        ...draft.payoutTemplate,
+        images: (draft.payoutTemplate.images || []).filter((_, i) => i !== index)
+      }
     })
   }
 
@@ -362,7 +405,41 @@ export default function Premiums() {
                 <button type="button" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('[', '](https://)', 'текст ссылки')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
                   <Link2 className="size-3" />
                 </button>
+                <button type="button" title="Картинка" onMouseDown={event => event.preventDefault()} onClick={() => dmFileRef.current?.click()} className="grid size-6 place-items-center rounded-[6px] border border-[color:var(--fox-accent)]/40 bg-[color:var(--fox-accent)]/10 text-[color:var(--fox-accent-soft)]">
+                  <ImageIcon className="size-3" />
+                </button>
               </div>
+
+              <input
+                ref={dmFileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={event => {
+                  if (event.target.files) addImages(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+
+              {(draft.payoutTemplate.images || []).length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {(draft.payoutTemplate.images || []).map((image, index) => (
+                    <div key={`${image.name}-${index}`} className="group relative overflow-hidden rounded-[6px] border border-white/[0.08]">
+                      <img src={`data:image/png;base64,${image.data}`} alt="" className="h-12 w-16 object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeImage(index)}
+                        className="absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full bg-black/70 text-white/70 opacity-0 transition-opacity group-hover:opacity-100"
+                        title="Удалить"
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <textarea
                 ref={fmtRef}
                 value={draft.payoutTemplate.text}

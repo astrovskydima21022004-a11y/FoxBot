@@ -348,7 +348,7 @@ export type PremiumConfig = {
   rates: Record<string, number>
   hireRate: number
   reportRate: number
-  payoutTemplate: { enabled: boolean; text: string }
+  payoutTemplate: { enabled: boolean; text: string; images?: Array<{ name: string; data: string }> }
   voiceTiers: Array<{ hours: number; amount: number }>
 }
 

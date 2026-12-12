@@ -41,6 +41,17 @@ function num(value, fallback = 0, max = 1_000_000_000) {
   return Math.min(max, Math.round(parsed))
 }
 
+function normalizeImages(input) {
+  return (Array.isArray(input) ? input : [])
+    .filter(item => item && typeof item.data === 'string' && item.data)
+    .slice(0, 4)
+    .map((item, index) => {
+      const fallback = `image-${index + 1}.png`
+      const name = String(item.name || fallback).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)
+      return { name: name || fallback, data: item.data.slice(0, 3_000_000) }
+    })
+}
+
 function normalizeConfig(input) {
   const raw = input && typeof input === 'object' ? input : {}
   const rates = {}
@@ -60,7 +71,8 @@ function normalizeConfig(input) {
     reportRate: num(raw.reportRate, 0),
     payoutTemplate: {
       enabled: typeof raw.payoutTemplate?.enabled === 'boolean' ? raw.payoutTemplate.enabled : DEFAULT_CONFIG.payoutTemplate.enabled,
-      text: String(raw.payoutTemplate?.text ?? DEFAULT_CONFIG.payoutTemplate.text).slice(0, 4000)
+      text: String(raw.payoutTemplate?.text ?? DEFAULT_CONFIG.payoutTemplate.text).slice(0, 4000),
+      images: normalizeImages(raw.payoutTemplate?.images)
     },
     voiceTiers: tiers.length ? tiers : DEFAULT_CONFIG.voiceTiers.map(tier => ({ ...tier }))
   }
