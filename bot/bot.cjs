@@ -1,4 +1,4 @@
-﻿const {
+const {
   Client,
   GatewayIntentBits,
   Events,
@@ -42,11 +42,11 @@ const channelSnapshots = new Map()
 const APPLICATION_STORE_FILE = () => path.join(getDataDir(), 'applications.json')
 const DEFAULT_GUILD_ID = '1326558079747227738'
 const DEFAULT_APPLICATION_QUESTIONS = [
-  { id: 'name', label: 'Р’Р°С€Рµ Р¤РРћ (IC)', style: 'short', max: 100 },
-  { id: 'age', label: 'Р’Р°С€ РІРѕР·СЂР°СЃС‚ (OOC)', style: 'short', max: 3 },
-  { id: 'experience', label: 'Р Р°СЃСЃРєР°Р¶РёС‚Рµ Рѕ РІР°С€РµРј РѕРїС‹С‚Рµ РёРіСЂС‹ РЅР° RMRP', style: 'paragraph', max: 500 },
-  { id: 'passport', label: 'РЎРµСЂРёСЏ Рё РЅРѕРјРµСЂ РїР°СЃРїРѕСЂС‚Р° (IC)', style: 'short', max: 100 },
-  { id: 'family', label: 'Р‘С‹Р»Рё-Р»Рё СЂР°РЅРµРµ РІ РґСЂСѓРіРѕР№ СЃРµРјСЊРµ?', style: 'short', max: 200 }
+  { id: 'name', label: 'Ваше ФИО (IC)', style: 'short', max: 100 },
+  { id: 'age', label: 'Ваш возраст (OOC)', style: 'short', max: 3 },
+  { id: 'experience', label: 'Расскажите о вашем опыте игры на RMRP', style: 'paragraph', max: 500 },
+  { id: 'passport', label: 'Серия и номер паспорта (IC)', style: 'short', max: 100 },
+  { id: 'family', label: 'Были-ли ранее в другой семье?', style: 'short', max: 200 }
 ]
 
 function defaultQuestions() {
@@ -77,9 +77,9 @@ function normalizeQuestions(input) {
 const DEFAULT_APPROVE_DM = {
   enabled: true,
   mode: 'text',
-  title: 'Р—Р°СЏРІРєР° РѕРґРѕР±СЂРµРЅР°',
+  title: 'Заявка одобрена',
   color: '#35c26b',
-  text: 'Р—РґСЂР°РІСЃС‚РІСѓР№С‚Рµ, {С„РёРѕ}!\n\nР’Р°С€Р° Р°РЅРєРµС‚Р° РЅР° СЃРµСЂРІРµСЂРµ В«{СЃРµСЂРІРµСЂ}В» РѕРґРѕР±СЂРµРЅР°. Р”РѕР±СЂРѕ РїРѕР¶Р°Р»РѕРІР°С‚СЊ!'
+  text: 'Здравствуйте, {фио}!\n\nВаша анкета на сервере «{сервер}» одобрена. Добро пожаловать!'
 }
 
 const PANEL_STYLES = {
@@ -169,52 +169,52 @@ const REPORT_EVENTS = [
   {
     key: 'family_event',
     group: 'family',
-    name: 'РџСЂРѕРІРµСЃС‚Рё РєСЂСѓРїРЅРѕРµ СЃРµРјРµР№РЅРѕРµ РјРµСЂРѕРїСЂРёСЏС‚РёРµ (Р“РњРџ, РџРѕС…РёС‰РµРЅРёРµ) РЅРµ РјРµРЅРµРµ 3-С… СЃРєСЂРёРЅС€РѕС‚РѕРІ, РЅР° РєРѕС‚РѕСЂС‹С… С‡РµС‚РєРѕ РІРёРґРЅРѕ РњРџ',
-    label: 'РљСЂСѓРїРЅРѕРµ СЃРµРјРµР№РЅРѕРµ РјРµСЂРѕРїСЂРёСЏС‚РёРµ (Р“РњРџ / РџРѕС…РёС‰РµРЅРёРµ)'
+    name: 'Провести крупное семейное мероприятие (ГМП, Похищение) не менее 3-х скриншотов, на которых четко видно МП',
+    label: 'Крупное семейное мероприятие (ГМП / Похищение)'
   },
-  { key: 'bizwar_win', group: 'family', name: 'РџРѕР±РµРґР° РІ Р±РёР·РІР°СЂРµ', label: 'РџРѕР±РµРґР° РІ Р±РёР·РІР°СЂРµ' },
-  { key: 'dangerous_season_win', group: 'family', name: 'РџРѕР±РµРґР° РІ СЃРµР·РѕРЅРµ В«РћСЃРѕР±Рѕ РѕРїР°СЃРЅС‹РµВ»', label: 'РџРѕР±РµРґР° РІ СЃРµР·РѕРЅРµ В«РћСЃРѕР±Рѕ РѕРїР°СЃРЅС‹РµВ»' },
+  { key: 'bizwar_win', group: 'family', name: 'Победа в бизваре', label: 'Победа в бизваре' },
+  { key: 'dangerous_season_win', group: 'family', name: 'Победа в сезоне «Особо опасные»', label: 'Победа в сезоне «Особо опасные»' },
   {
     key: 'recruit_15',
     group: 'family',
-    name: 'РџСЂРёРЅСЏС‚СЊ 15 РЅРѕРІС‹С… Р°РєС‚РёРІРЅС‹С… СѓС‡Р°СЃС‚РЅРёРєРѕРІ (СЃРєСЂРёРЅС€РѕС‚ РїСЂРёРЅСЏС‚РёСЏ РІ С‡Р°С‚Рµ)',
-    label: 'РџСЂРёРЅСЏС‚СЊ 15 РЅРѕРІС‹С… Р°РєС‚РёРІРЅС‹С… СѓС‡Р°СЃС‚РЅРёРєРѕРІ'
+    name: 'Принять 15 новых активных участников (скриншот принятия в чате)',
+    label: 'Принять 15 новых активных участников'
   },
-  { key: 'raid_success', group: 'family', name: 'РЈСЃРїРµС€РЅС‹Р№ РЅР°Р»С‘С‚', label: 'РЈСЃРїРµС€РЅС‹Р№ РЅР°Р»С‘С‚' },
-  { key: 'raid_participation', group: 'family', name: 'РЈС‡Р°СЃС‚РёРµ РІ РЅР°Р»С‘С‚Рµ', label: 'РЈС‡Р°СЃС‚РёРµ РІ РЅР°Р»С‘С‚Рµ' },
+  { key: 'raid_success', group: 'family', name: 'Успешный налёт', label: 'Успешный налёт' },
+  { key: 'raid_participation', group: 'family', name: 'Участие в налёте', label: 'Участие в налёте' },
   {
     key: 'online_20',
     group: 'family',
-    name: 'РќР°С…РѕР¶РґРµРЅРёРµ 20+ РѕРЅР»Р°Р№РЅР° РІ СЃРµРјСЊРµ вЂ“ СЃРєСЂРёРЅРёРј РµР¶РµРґРЅРµРІРЅРѕ РµСЃР»Рё РµСЃС‚СЊ 20+ РѕРЅР»Р°Р№РЅР°',
-    label: '20+ РѕРЅР»Р°Р№РЅР° РІ СЃРµРјСЊРµ'
+    name: 'Нахождение 20+ онлайна в семье – скриним ежедневно если есть 20+ онлайна',
+    label: '20+ онлайна в семье'
   },
-  { key: 'supply_participation', group: 'family', name: 'РЈС‡Р°СЃС‚РёРµ РІ РїРѕСЃС‚Р°РІРєРµ/РѕРіСЂР°Р±Р»РµРЅРёРё', label: 'РЈС‡Р°СЃС‚РёРµ РІ РїРѕСЃС‚Р°РІРєРµ/РѕРіСЂР°Р±Р»РµРЅРёРё' },
+  { key: 'supply_participation', group: 'family', name: 'Участие в поставке/ограблении', label: 'Участие в поставке/ограблении' },
   {
     key: 'supply_success',
     group: 'family',
-    name: 'РЈСЃРїРµС€РЅРѕРµ Р·Р°РІРµСЂС€РµРЅРёРµ РѕРіСЂР°Р±Р»РµРЅРёСЏ/РѕС‚Р±РёС‚РёСЏ РїРѕСЃС‚Р°РІРєРё (СЃРєСЂРёРЅ РјР°С‚РѕРІРѕР·РєРё РЅР° С‚РёС‚СѓР»СЊРЅРѕР№ С‚РµСЂСЂРёС‚РѕСЂРёРё(1 РІС‹РіСЂСѓР·РєР°))',
-    label: 'РћРіСЂР°Р±Р»РµРЅРёРµ/РѕС‚Р±РёС‚РёРµ РїРѕСЃС‚Р°РІРєРё вЂ” СѓСЃРїРµС…'
+    name: 'Успешное завершение ограбления/отбития поставки (скрин матовозки на титульной территории(1 выгрузка))',
+    label: 'Ограбление/отбитие поставки — успех'
   },
-  { key: 'airdrop_war_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° AIRDROP', label: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° AIRDROP' },
+  { key: 'airdrop_war_participation', group: 'events', name: 'Участие в войне за AIRDROP', label: 'Участие в войне за AIRDROP' },
   {
     key: 'airdrop_war_success',
     group: 'events',
-    name: 'РЈСЃРїРµС€РЅРѕРµ Р·Р°РІРµСЂС€РµРЅРёРµ РІРѕР№РЅС‹ Р·Р° AirDrop',
-    label: 'РЈСЃРїРµС€РЅРѕРµ Р·Р°РІРµСЂС€РµРЅРёРµ РІРѕР№РЅС‹ Р·Р° AirDrop'
+    name: 'Успешное завершение войны за AirDrop',
+    label: 'Успешное завершение войны за AirDrop'
   },
-  { key: 'kraz_war_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° РљР РђР—', label: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° РљР РђР—' },
-  { key: 'kraz_war_success', group: 'events', name: 'РЈСЃРїРµС€РЅРѕ РїСЂРёРІРµР·Р»Рё РљР РђР—', label: 'РЈСЃРїРµС€РЅРѕ РїСЂРёРІРµР·Р»Рё РљР РђР—' },
-  { key: 'fsin_capture_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ Р·Р°С…РІР°С‚Рµ Р¤РЎРРќР°', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р·Р°С…РІР°С‚Рµ Р¤РЎРРќР°' },
-  { key: 'robbery_win', group: 'events', name: 'РџРѕР±РµРґР° РІ Р“СЂР°Р±РµР¶Р°С…', label: 'РџРѕР±РµРґР° РІ Р“СЂР°Р±РµР¶Р°С…' },
-  { key: 'robbery_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ Р“СЂР°Р±РµР¶Р°С…', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р“СЂР°Р±РµР¶Р°С…' },
-  { key: 'enterprise_win', group: 'events', name: 'РџРѕР±РµРґР° РІ РїСЂРµРґРїСЂРёСЏС‚РёСЏС…', label: 'РџРѕР±РµРґР° РІ РїСЂРµРґРїСЂРёСЏС‚РёСЏС…' },
-  { key: 'enterprise_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ РїСЂРµРґРїСЂРёСЏС‚РёСЏС…', label: 'РЈС‡Р°СЃС‚РёРµ РІ РїСЂРµРґРїСЂРёСЏС‚РёСЏС…' },
-  { key: 'razboy_win', group: 'events', name: 'РџРѕР±РµРґР° РІ Р Р°Р·Р±РѕСЏС…', label: 'РџРѕР±РµРґР° РІ Р Р°Р·Р±РѕСЏС…' },
-  { key: 'razboy_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ Р Р°Р·Р±РѕСЏС…', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р Р°Р·Р±РѕСЏС…' },
-  { key: 'capture_success', group: 'events', name: 'РџРѕР±РµРґР° РІ С‚РѕС‡РєР°С…', label: 'РџРѕР±РµРґР° РІ С‚РѕС‡РєР°С…' },
-  { key: 'capture_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ С‚РѕС‡РєР°С…', label: 'РЈС‡Р°СЃС‚РёРµ РІ С‚РѕС‡РєР°С…' },
-  { key: 'city_win', group: 'events', name: 'РџРѕР±РµРґР° РІ Р“РѕСЂРѕРґР°С…', label: 'РџРѕР±РµРґР° РІ Р“РѕСЂРѕРґР°С…' },
-  { key: 'city_participation', group: 'events', name: 'РЈС‡Р°СЃС‚РёРµ РІ Р“РѕСЂРѕРґР°С…', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р“РѕСЂРѕРґР°С…' }
+  { key: 'kraz_war_participation', group: 'events', name: 'Участие в войне за КРАЗ', label: 'Участие в войне за КРАЗ' },
+  { key: 'kraz_war_success', group: 'events', name: 'Успешно привезли КРАЗ', label: 'Успешно привезли КРАЗ' },
+  { key: 'fsin_capture_participation', group: 'events', name: 'Участие в захвате ФСИНа', label: 'Участие в захвате ФСИНа' },
+  { key: 'robbery_win', group: 'events', name: 'Победа в Грабежах', label: 'Победа в Грабежах' },
+  { key: 'robbery_participation', group: 'events', name: 'Участие в Грабежах', label: 'Участие в Грабежах' },
+  { key: 'enterprise_win', group: 'events', name: 'Победа в предприятиях', label: 'Победа в предприятиях' },
+  { key: 'enterprise_participation', group: 'events', name: 'Участие в предприятиях', label: 'Участие в предприятиях' },
+  { key: 'razboy_win', group: 'events', name: 'Победа в Разбоях', label: 'Победа в Разбоях' },
+  { key: 'razboy_participation', group: 'events', name: 'Участие в Разбоях', label: 'Участие в Разбоях' },
+  { key: 'capture_success', group: 'events', name: 'Победа в точках', label: 'Победа в точках' },
+  { key: 'capture_participation', group: 'events', name: 'Участие в точках', label: 'Участие в точках' },
+  { key: 'city_win', group: 'events', name: 'Победа в Городах', label: 'Победа в Городах' },
+  { key: 'city_participation', group: 'events', name: 'Участие в Городах', label: 'Участие в Городах' }
 ]
 
 const REPORT_POINTS = {
@@ -268,7 +268,7 @@ function canonicalReportKey(key) {
 
 function reportLabel(report) {
   const key = canonicalReportKey(report?.eventKey)
-  return REPORT_EVENTS.find(event => event.key === key)?.label || report?.eventName || key || 'РЎРѕР±С‹С‚РёРµ'
+  return REPORT_EVENTS.find(event => event.key === key)?.label || report?.eventName || key || 'Событие'
 }
 
 function reportPointsValue(report) {
@@ -313,10 +313,10 @@ function buildPointsSummary(guildId) {
       points: { week: 0, month: 0, all: 0 },
       count: { week: 0, month: 0, all: 0 }
     }
-    const userKey = report.userId || report.username || 'вЂ”'
+    const userKey = report.userId || report.username || '—'
     const userEntry = users.get(userKey) || {
       userId: report.userId || '',
-      name: report.displayName || report.username || 'вЂ”',
+      name: report.displayName || report.username || '—',
       points: { week: 0, month: 0, all: 0 },
       count: { week: 0, month: 0, all: 0 }
     }
@@ -410,18 +410,18 @@ function reportsFor(guildId) {
 
 function deleteReport(id) {
   const target = String(id || '')
-  if (!target) return { ok: false, error: 'РћС‚С‡С‘С‚ РЅРµ СѓРєР°Р·Р°РЅ.' }
+  if (!target) return { ok: false, error: 'Отчёт не указан.' }
   const store = getReportStore()
   for (const [guildId, list] of Object.entries(store.reports)) {
     const index = Array.isArray(list) ? list.findIndex(item => item.id === target) : -1
     if (index === -1) continue
     list.splice(index, 1)
     saveReportStore()
-    log('warn', 'report', 'РЈРґР°Р»С‘РЅ РѕС‚С‡С‘С‚ (РїРѕРІС‚РѕСЂ СЃРєСЂРёРЅС€РѕС‚Р°)', { guildId, reportId: target })
+    log('warn', 'report', 'Удалён отчёт (повтор скриншота)', { guildId, reportId: target })
     push()
     return { ok: true }
   }
-  return { ok: false, error: 'РћС‚С‡С‘С‚ РЅРµ РЅР°Р№РґРµРЅ.' }
+  return { ok: false, error: 'Отчёт не найден.' }
 }
 
 function moscowParts(value = new Date()) {
@@ -446,16 +446,16 @@ function moscowParts(value = new Date()) {
 
 function formatReportDate(dateKey) {
   const [year, month, day] = String(dateKey || '').split('-')
-  return year && month && day ? `${day}.${month}.${year}` : 'вЂ”'
+  return year && month && day ? `${day}.${month}.${year}` : '—'
 }
 
 function pluralReports(count) {
   const value = Math.abs(Number(count) || 0)
   const mod10 = value % 10
   const mod100 = value % 100
-  if (mod10 === 1 && mod100 !== 11) return 'РѕС‚С‡С‘С‚'
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'РѕС‚С‡С‘С‚Р°'
-  return 'РѕС‚С‡С‘С‚РѕРІ'
+  if (mod10 === 1 && mod100 !== 11) return 'отчёт'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'отчёта'
+  return 'отчётов'
 }
 
 function reportJumpUrl(guildId, report) {
@@ -489,33 +489,33 @@ function buildDailyDigestEmbed(guild, dateKey) {
 
   const embed = new EmbedBuilder()
     .setColor(reports.length ? 0x2ecc71 : 0x5865f2)
-    .setTitle(`рџ“‹ РћС‚С‡С‘С‚С‹ РѕС‚ ${formatReportDate(dateKey)}`)
+    .setTitle(`📋 Отчёты от ${formatReportDate(dateKey)}`)
     .setDescription(`**${dayName}**\n\u200B`)
-    .setFooter({ text: 'FoxBot вЂў РµР¶РµРґРЅРµРІРЅР°СЏ СЃРІРѕРґРєР° вЂў 23:30' })
+    .setFooter({ text: 'FoxBot • ежедневная сводка • 23:30' })
     .setTimestamp()
 
   if (!reports.length) {
-    return embed.addFields({ name: 'РЎРµРіРѕРґРЅСЏ РѕС‚С‡С‘С‚РѕРІ РЅРµ Р±С‹Р»Рѕ', value: 'РҐРѕСЂРѕС€РёР№ РґРµРЅСЊ вЂ” РјРѕР¶РЅРѕ РѕС‚РґС‹С…Р°С‚СЊ. рџ¦Љ', inline: false })
+    return embed.addFields({ name: 'Сегодня отчётов не было', value: 'Хороший день — можно отдыхать. 🦊', inline: false })
   }
 
   const bar = (count, max) => {
     const filled = Math.max(0, Math.min(10, Math.round((count / Math.max(1, max)) * 10)))
-    return 'в–€'.repeat(filled) + 'в–‘'.repeat(10 - filled)
+    return '█'.repeat(filled) + '░'.repeat(10 - filled)
   }
 
-  const summary = `**${reports.length}** ${pluralReports(reports.length)} В· **${authors.size}** ${authors.size === 1 ? 'Р°РІС‚РѕСЂ' : 'Р°РІС‚РѕСЂР°'}`
-  embed.addFields({ name: 'рџ“Љ РС‚РѕРіРё РґРЅСЏ', value: summary, inline: true })
-  embed.addFields({ name: 'РђРєС‚РёРІРЅРѕСЃС‚СЊ', value: `\`\`\`${bar(reports.length, reports.length)}\`\`\``, inline: true })
+  const summary = `**${reports.length}** ${pluralReports(reports.length)} · **${authors.size}** ${authors.size === 1 ? 'автор' : 'автора'}`
+  embed.addFields({ name: '📊 Итоги дня', value: summary, inline: true })
+  embed.addFields({ name: 'Активность', value: `\`\`\`${bar(reports.length, reports.length)}\`\`\``, inline: true })
 
   const embedsList = [...authors.values()].slice(0, 25).map(author => {
     const lines = author.items.slice(0, 8).map(report => {
       const link = reportJumpUrl(guild.id, report)
-      const base = `вЂў ${truncate(reportLabel(report), 70)} В· ${truncate(report.time, 20)}`
-      return link ? `${base} В· [РѕС‚С‡С‘С‚](${link})` : base
+      const base = `• ${truncate(reportLabel(report), 70)} · ${truncate(report.time, 20)}`
+      return link ? `${base} · [отчёт](${link})` : base
     })
-    if (author.items.length > 8) lines.push(`вЂ¦ Рё РµС‰С‘ ${author.items.length - 8}`)
+    if (author.items.length > 8) lines.push(`… и ещё ${author.items.length - 8}`)
     return {
-      name: truncate(`рџ§‘вЂЌрџ’ј ${author.name} вЂ” ${author.items.length} ${pluralReports(author.items.length)}`, 256),
+      name: truncate(`🧑‍💼 ${author.name} — ${author.items.length} ${pluralReports(author.items.length)}`, 256),
       value: truncate(lines.join('\n'), 1024),
       inline: false
     }
@@ -527,13 +527,13 @@ function buildDailyDigestEmbed(guild, dateKey) {
 
 async function sendDailyDigest(guild, dateKey, { markAuto = false } = {}) {
   if (!guild || !dateKey) {
-    return { ok: false, error: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ РґР°С‚Сѓ СЃРІРѕРґРєРё.' }
+    return { ok: false, error: 'Не удалось определить дату сводки.' }
   }
   const channel =
     guild.channels.cache.get(REPORT_ARCHIVE_CHANNEL_ID) ||
     (await guild.channels.fetch(REPORT_ARCHIVE_CHANNEL_ID).catch(() => null))
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«РђСЂС…РёРІ РѕС‚С‡С‘С‚РѕРІВ» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «Архив отчётов» не найден.' }
   }
 
   const reports = dailyDigestReports(guild.id, dateKey)
@@ -606,9 +606,9 @@ function stopDigestScheduler() {
 
 async function sendReportDigest() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const { dateKey } = moscowParts()
-  if (!dateKey) return { ok: false, error: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ РґР°С‚Сѓ.' }
+  if (!dateKey) return { ok: false, error: 'Не удалось определить дату.' }
   try {
     const result = await sendDailyDigest(guild, dateKey)
     if (result.ok) push()
@@ -634,11 +634,11 @@ function defaultConfigFor(guild) {
     questions: defaultQuestions()
   }
   if (!config.applyChannelId) {
-    const channel = findTextChannel(guild, /РІСЃС‚СѓРї|Р·Р°СЏРІРє|РЅР°Р±РѕСЂ/i)
+    const channel = findTextChannel(guild, /вступ|заявк|набор/i)
     if (channel) config.applyChannelId = channel.id
   }
   if (!config.reviewChannelId) {
-    const channel = findTextChannel(guild, /Р°РЅРєРµС‚|РєР°РЅРґРёРґР°С‚/i)
+    const channel = findTextChannel(guild, /анкет|кандидат/i)
     if (channel) config.reviewChannelId = channel.id
   }
   return config
@@ -680,9 +680,9 @@ function currentGuild() {
 }
 
 function applicationStatusLabel(status) {
-  if (status === 'approved') return 'РћРґРѕР±СЂРµРЅР°'
-  if (status === 'rejected') return 'РћС‚РєР»РѕРЅРµРЅР°'
-  return 'РќР° СЂР°СЃСЃРјРѕС‚СЂРµРЅРёРё'
+  if (status === 'approved') return 'Одобрена'
+  if (status === 'rejected') return 'Отклонена'
+  return 'На рассмотрении'
 }
 
 function applicationStatusColor(status) {
@@ -692,8 +692,8 @@ function applicationStatusColor(status) {
 }
 
 function truncate(value, max = 1024) {
-  const text = String(value || 'вЂ”')
-  return text.length > max ? `${text.slice(0, max - 1)}вЂ¦` : text
+  const text = String(value || '—')
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
 async function auditAuthor(guild, type, targetId, extraCheck) {
@@ -742,7 +742,7 @@ async function restoreChannel(guild, snapshot) {
     name: snapshot.name,
     type: snapshot.type,
     position: snapshot.position || 0,
-    reason: 'РђРЅС‚РёСЃР»РёРІ: РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ РєР°РЅР°Р»Р°'
+    reason: 'Антислив: восстановление канала'
   }
   if (snapshot.parentId) payload.parent = snapshot.parentId
   if (
@@ -773,7 +773,7 @@ async function restoreChannel(guild, snapshot) {
       delete payload.parent
       return await guild.channels.create(payload)
     } catch {
-      log('error', 'security', `РђРЅС‚РёСЃР»РёРІ: РЅРµ СѓРґР°Р»РѕСЃСЊ РІРѕСЃСЃС‚Р°РЅРѕРІРёС‚СЊ РєР°РЅР°Р» #${snapshot.name} вЂ” ${friendly(error?.message || error)}`)
+      log('error', 'security', `Антислив: не удалось восстановить канал #${snapshot.name} — ${friendly(error?.message || error)}`)
       return null
     }
   }
@@ -803,7 +803,7 @@ async function securityWatch(type, guild, actor) {
   const result = antileak.record(type, { guildId: guild.id, actorId: actor.id, actorName: actor.name })
   if (!result?.triggered) return
   const warning = result.warning
-  log('error', 'security', `РђРЅС‚РёСЃР»РёРІ: ${warning.actorName} вЂ” ${warning.typeLabel} (${warning.count} Р·Р° ${Math.round(warning.windowSec / 60)} РјРёРЅ)`, {
+  log('error', 'security', `Антислив: ${warning.actorName} — ${warning.typeLabel} (${warning.count} за ${Math.round(warning.windowSec / 60)} мин)`, {
     guildId: guild.id,
     actorId: warning.actorId,
     actor: warning.actorName,
@@ -813,7 +813,7 @@ async function securityWatch(type, guild, actor) {
 
   const target = member || (await guild.members.fetch(actor.id).catch(() => null))
   if (!target) {
-    log('warn', 'security', `РђРЅС‚РёСЃР»РёРІ: СѓС‡Р°СЃС‚РЅРёРє ${warning.actorName} РЅРµ РЅР°Р№РґРµРЅ вЂ” РґРµР№СЃС‚РІРёРµ РЅРµ РІС‹РїРѕР»РЅРµРЅРѕ`, { actorId: warning.actorId })
+    log('warn', 'security', `Антислив: участник ${warning.actorName} не найден — действие не выполнено`, { actorId: warning.actorId })
     push()
     return
   }
@@ -822,20 +822,20 @@ async function securityWatch(type, guild, actor) {
     try {
       const removable = [...target.roles.cache.values()].filter(role => role.id !== guild.id && !role.managed)
       if (removable.length) {
-        await target.roles.remove(removable, 'РђРЅС‚РёСЃР»РёРІ: РїРѕРґРѕР·СЂРёС‚РµР»СЊРЅР°СЏ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
-        log('warn', 'security', `РђРЅС‚РёСЃР»РёРІ: ${warning.actorName} вЂ” СЃРЅСЏС‚Рѕ СЂРѕР»РµР№: ${removable.length}`, { actorId: warning.actorId })
+        await target.roles.remove(removable, 'Антислив: подозрительная активность')
+        log('warn', 'security', `Антислив: ${warning.actorName} — снято ролей: ${removable.length}`, { actorId: warning.actorId })
       }
     } catch (error) {
-      log('error', 'security', `РђРЅС‚РёСЃР»РёРІ: РЅРµ СѓРґР°Р»РѕСЃСЊ СЃРЅСЏС‚СЊ СЂРѕР»Рё Сѓ ${warning.actorName} вЂ” ${friendly(error?.message || error)}`, { actorId: warning.actorId })
+      log('error', 'security', `Антислив: не удалось снять роли у ${warning.actorName} — ${friendly(error?.message || error)}`, { actorId: warning.actorId })
     }
   }
 
   if (warning.kick) {
     try {
-      await target.kick('РђРЅС‚РёСЃР»РёРІ: РїРѕРґРѕР·СЂРёС‚РµР»СЊРЅР°СЏ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
-      log('warn', 'security', `РђРЅС‚РёСЃР»РёРІ: ${warning.actorName} РєРёРєРЅСѓС‚`, { actorId: warning.actorId })
+      await target.kick('Антислив: подозрительная активность')
+      log('warn', 'security', `Антислив: ${warning.actorName} кикнут`, { actorId: warning.actorId })
     } catch (error) {
-      log('error', 'security', `РђРЅС‚РёСЃР»РёРІ: РЅРµ СѓРґР°Р»РѕСЃСЊ РєРёРєРЅСѓС‚СЊ ${warning.actorName} вЂ” ${friendly(error?.message || error)}`, { actorId: warning.actorId })
+      log('error', 'security', `Антислив: не удалось кикнуть ${warning.actorName} — ${friendly(error?.message || error)}`, { actorId: warning.actorId })
     }
   }
 
@@ -847,11 +847,11 @@ function isRunning() {
 }
 
 function friendly(message) {
-  const text = String(message || 'РћС€РёР±РєР° Discord')
-  if (/invalid token|401|unauthorized|token/i.test(text)) return 'РќРµРІРµСЂРЅС‹Р№ С‚РѕРєРµРЅ Р±РѕС‚Р°. РџСЂРѕРІРµСЂСЊС‚Рµ С‚РѕРєРµРЅ Рё РїРѕРїСЂРѕР±СѓР№С‚Рµ СЃРЅРѕРІР°.'
-  if (/intent/i.test(text)) return 'Р’РєР»СЋС‡РёС‚Рµ Server Members Intent РІРѕ РІРєР»Р°РґРєРµ В«Р‘РѕС‚В» РІ Developer Portal.'
-  if (/permission|403|missing access/i.test(text)) return 'РЈ Р±РѕС‚Р° РЅРµС‚ РЅСѓР¶РЅС‹С… РїСЂР°РІ РёР»Рё РµРіРѕ СЂРѕР»СЊ РЅРёР¶Рµ СѓРїСЂР°РІР»СЏРµРјРѕР№ СЂРѕР»Рё.'
-  return text.length > 280 ? `${text.slice(0, 280)}вЂ¦` : text
+  const text = String(message || 'Ошибка Discord')
+  if (/invalid token|401|unauthorized|token/i.test(text)) return 'Неверный токен бота. Проверьте токен и попробуйте снова.'
+  if (/intent/i.test(text)) return 'Включите Server Members Intent во вкладке «Бот» в Developer Portal.'
+  if (/permission|403|missing access/i.test(text)) return 'У бота нет нужных прав или его роль ниже управляемой роли.'
+  return text.length > 280 ? `${text.slice(0, 280)}…` : text
 }
 
 function roleColor(role) {
@@ -1100,7 +1100,7 @@ async function startBot(token, onState) {
       })
 
     on(Events.ClientReady, readyClient => {
-      log('info', 'discord', `Р‘РѕС‚ Р·Р°РїСѓС‰РµРЅ: ${readyClient.user?.tag || readyClient.user?.username}`)
+      log('info', 'discord', `Бот запущен: ${readyClient.user?.tag || readyClient.user?.username}`)
       try {
         for (const guild of readyClient.guilds.cache.values()) {
           for (const state of guild.voiceStates.cache.values()) {
@@ -1121,11 +1121,11 @@ async function startBot(token, onState) {
       log('error', 'discord', message)
     })
     on(Events.GuildCreate, guild => {
-      log('info', 'guild', `Р‘РѕС‚ РґРѕР±Р°РІР»РµРЅ РЅР° СЃРµСЂРІРµСЂ В«${guild.name}В» (${guild.id})`)
+      log('info', 'guild', `Бот добавлен на сервер «${guild.name}» (${guild.id})`)
       push()
     })
     on(Events.GuildDelete, guild => {
-      log('warn', 'guild', `Р‘РѕС‚ СѓРґР°Р»С‘РЅ СЃ СЃРµСЂРІРµСЂР° В«${guild.name}В» (${guild.id})`)
+      log('warn', 'guild', `Бот удалён с сервера «${guild.name}» (${guild.id})`)
       push()
     })
     on(Events.GuildCreate, () => push())
@@ -1138,9 +1138,9 @@ async function startBot(token, onState) {
       if (!message.guild || message.system) return
       if (message.author?.bot && message.author.id === client.user?.id) return
       const author = message.author?.tag || '?'
-      const channel = message.channel?.name || '<РєР°РЅР°Р»>'
+      const channel = message.channel?.name || '<канал>'
       const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
-      log('info', 'message', `РЎРѕРѕР±С‰РµРЅРёРµ РѕС‚ ${author} РІ #${channel}${content ? `: ${content}` : ''}`, {
+      log('info', 'message', `Сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}`, {
         channelId: message.channelId,
         messageId: message.id,
         attachments: message.attachments?.size || 0,
@@ -1157,8 +1157,8 @@ async function startBot(token, onState) {
       const now = (newMessage.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
       if (was === now) return
       const author = newMessage.author?.tag || '?'
-      const channel = newMessage.channel?.name || '<РєР°РЅР°Р»>'
-      log('info', 'message', `${author} РѕС‚СЂРµРґР°РєС‚РёСЂРѕРІР°Р» СЃРѕРѕР±С‰РµРЅРёРµ РІ #${channel}`, {
+      const channel = newMessage.channel?.name || '<канал>'
+      log('info', 'message', `${author} отредактировал сообщение в #${channel}`, {
         channelId: newMessage.channelId,
         messageId: newMessage.id,
         from: was,
@@ -1169,14 +1169,14 @@ async function startBot(token, onState) {
     on(Events.MessageDelete, async message => {
       if (!message?.guild) return
       const author = message.author?.tag || message.author?.username || '?'
-      const channel = message.channel?.name || '<РєР°РЅР°Р»>'
+      const channel = message.channel?.name || '<канал>'
       const content = (message.content || '').replace(/\s+/g, ' ').trim().slice(0, 200)
       const actor = message.author?.id
         ? await auditAuthor(message.guild, AuditLogEvent.MessageDelete, message.author.id, entry =>
             !entry.extra?.channel?.id || entry.extra.channel.id === message.channelId
           )
         : null
-      log('warn', 'message', `РЈРґР°Р»РµРЅРѕ СЃРѕРѕР±С‰РµРЅРёРµ РѕС‚ ${author} РІ #${channel}${content ? `: ${content}` : ''}${actor ? ` В· СѓРґР°Р»РёР»: ${actor.name}` : ''}`, {
+      log('warn', 'message', `Удалено сообщение от ${author} в #${channel}${content ? `: ${content}` : ''}${actor ? ` · удалил: ${actor.name}` : ''}`, {
         channelId: message.channelId,
         messageId: message.id,
         channel: message.channel?.name,
@@ -1186,11 +1186,11 @@ async function startBot(token, onState) {
     })
     on(Events.MessageBulkDelete, async messages => {
       const first = messages.first()
-      const channel = first?.channel?.name || '<РєР°РЅР°Р»>'
+      const channel = first?.channel?.name || '<канал>'
       const actor = first?.guild && first?.channelId
         ? await auditAuthor(first.guild, AuditLogEvent.MessageBulkDelete, first.channelId)
         : null
-      log('warn', 'message', `РњР°СЃСЃРѕРІРѕРµ СѓРґР°Р»РµРЅРёРµ: ${messages.size} СЃРѕРѕР±С‰РµРЅРёР№ РІ #${channel}${actor ? ` В· СѓРґР°Р»РёР»: ${actor.name}` : ''}`, {
+      log('warn', 'message', `Массовое удаление: ${messages.size} сообщений в #${channel}${actor ? ` · удалил: ${actor.name}` : ''}`, {
         channel: messages.first()?.channel?.name,
         channelId: messages.first()?.channelId,
         count: messages.size
@@ -1206,11 +1206,11 @@ async function startBot(token, onState) {
       const at = (channel, name) => ({ userId, channelId: channel?.id, channel: channel?.name })
 
       if (!oldChannel && newChannel) {
-        log('info', 'voice', `${user} Р·Р°С€С‘Р» РІ РіРѕР»РѕСЃРѕРІРѕР№ РєР°РЅР°Р» #${newChannel.name}`, at(newChannel))
+        log('info', 'voice', `${user} зашёл в голосовой канал #${newChannel.name}`, at(newChannel))
         stats.voiceJoin(userId, user)
       } else if (oldChannel && !newChannel) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberDisconnect, userId)
-        log('info', 'voice', `${user} РІС‹С€РµР» РёР· РіРѕР»РѕСЃРѕРІРѕРіРѕ РєР°РЅР°Р»Р° #${oldChannel.name}${actor ? ` В· РѕС‚РєР»СЋС‡РёР»: ${actor.name}` : ''}`, {
+        log('info', 'voice', `${user} вышел из голосового канала #${oldChannel.name}${actor ? ` · отключил: ${actor.name}` : ''}`, {
           ...at(oldChannel),
           actor: actor?.name,
           actorId: actor?.id
@@ -1218,7 +1218,7 @@ async function startBot(token, onState) {
         stats.voiceLeave(userId)
       } else if (oldChannel && newChannel && oldChannel.id !== newChannel.id) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberMove, userId)
-        log('info', 'voice', `${user} РїРµСЂРµС€С‘Р» РёР· #${oldChannel.name} РІ #${newChannel.name}${actor ? ` В· РїРµСЂРµРјРµСЃС‚РёР»: ${actor.name}` : ''}`, {
+        log('info', 'voice', `${user} перешёл из #${oldChannel.name} в #${newChannel.name}${actor ? ` · переместил: ${actor.name}` : ''}`, {
           ...at(newChannel),
           actor: actor?.name,
           actorId: actor?.id
@@ -1226,20 +1226,20 @@ async function startBot(token, onState) {
       }
 
       if (newChannel && newState.streaming !== oldState.streaming) {
-        log('info', 'voice', newState.streaming ? `${user} РЅР°С‡Р°Р» СЃС‚СЂРёРј РІ #${newChannel.name}` : `${user} Р·Р°РєРѕРЅС‡РёР» СЃС‚СЂРёРј РІ #${newChannel.name}`, at(newChannel))
+        log('info', 'voice', newState.streaming ? `${user} начал стрим в #${newChannel.name}` : `${user} закончил стрим в #${newChannel.name}`, at(newChannel))
       }
       if (newChannel && newState.selfVideo !== oldState.selfVideo) {
-        log('info', 'voice', newState.selfVideo ? `${user} РІРєР»СЋС‡РёР» РєР°РјРµСЂСѓ РІ #${newChannel.name}` : `${user} РІС‹РєР»СЋС‡РёР» РєР°РјРµСЂСѓ РІ #${newChannel.name}`, at(newChannel))
+        log('info', 'voice', newState.selfVideo ? `${user} включил камеру в #${newChannel.name}` : `${user} выключил камеру в #${newChannel.name}`, at(newChannel))
       }
       if (newChannel && newState.selfMute !== oldState.selfMute) {
-        log('info', 'voice', newState.selfMute ? `${user} Р·Р°РіР»СѓС€РёР» РјРёРєСЂРѕС„РѕРЅ РІ #${newChannel.name}` : `${user} РІРєР»СЋС‡РёР» РјРёРєСЂРѕС„РѕРЅ РІ #${newChannel.name}`, at(newChannel))
+        log('info', 'voice', newState.selfMute ? `${user} заглушил микрофон в #${newChannel.name}` : `${user} включил микрофон в #${newChannel.name}`, at(newChannel))
       }
       if (newChannel && newState.selfDeaf !== oldState.selfDeaf) {
-        log('info', 'voice', newState.selfDeaf ? `${user} РѕС‚РєР»СЋС‡РёР» Р·РІСѓРє РІ #${newChannel.name}` : `${user} РІРєР»СЋС‡РёР» Р·РІСѓРє РІ #${newChannel.name}`, at(newChannel))
+        log('info', 'voice', newState.selfDeaf ? `${user} отключил звук в #${newChannel.name}` : `${user} включил звук в #${newChannel.name}`, at(newChannel))
       }
       if (newChannel && newState.mute !== oldState.mute) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberMute, userId)
-        log('warn', 'voice', `${user} ${newState.mute ? 'Р·Р°РіР»СѓС€РµРЅ' : 'СЂР°Р·РіР»СѓС€РµРЅ'} Р°РґРјРёРЅРѕРј РІ #${newChannel.name}${actor ? ` В· ${actor.name}` : ''}`, {
+        log('warn', 'voice', `${user} ${newState.mute ? 'заглушен' : 'разглушен'} админом в #${newChannel.name}${actor ? ` · ${actor.name}` : ''}`, {
           ...at(newChannel),
           actor: actor?.name,
           actorId: actor?.id
@@ -1247,7 +1247,7 @@ async function startBot(token, onState) {
       }
       if (newChannel && newState.deaf !== oldState.deaf) {
         const actor = await auditAuthor(guild, AuditLogEvent.MemberDeafen, userId)
-        log('warn', 'voice', `${user} ${newState.deaf ? 'РѕС‚РєР»СЋС‡С‘РЅ РѕС‚ Р·РІСѓРєР°' : 'РїРѕРґРєР»СЋС‡С‘РЅ Рє Р·РІСѓРєСѓ'} Р°РґРјРёРЅРѕРј РІ #${newChannel.name}${actor ? ` В· ${actor.name}` : ''}`, {
+        log('warn', 'voice', `${user} ${newState.deaf ? 'отключён от звука' : 'подключён к звуку'} админом в #${newChannel.name}${actor ? ` · ${actor.name}` : ''}`, {
           ...at(newChannel),
           actor: actor?.name,
           actorId: actor?.id
@@ -1259,7 +1259,7 @@ async function startBot(token, onState) {
       const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelCreate, channel.id)
       const snapshot = snapshotChannel(channel)
       if (snapshot) channelSnapshots.set(channel.id, snapshot)
-      log('info', 'channel', `РЎРѕР·РґР°РЅ РєР°РЅР°Р» #${channel.name}${actor ? ` В· СЃРѕР·РґР°Р»: ${actor.name}` : ''}`, {
+      log('info', 'channel', `Создан канал #${channel.name}${actor ? ` · создал: ${actor.name}` : ''}`, {
         channelId: channel.id,
         type: channel.type,
         actor: actor?.name,
@@ -1269,7 +1269,7 @@ async function startBot(token, onState) {
     on(Events.ChannelDelete, async channel => {
       if (!channel.guild) return
       const actor = await auditAuthor(channel.guild, AuditLogEvent.ChannelDelete, channel.id)
-      log('warn', 'channel', `РЈРґР°Р»С‘РЅ РєР°РЅР°Р» #${channel.name}${actor ? ` В· СѓРґР°Р»РёР»: ${actor.name}` : ''}`, {
+      log('warn', 'channel', `Удалён канал #${channel.name}${actor ? ` · удалил: ${actor.name}` : ''}`, {
         channelId: channel.id,
         type: channel.type,
         actor: actor?.name,
@@ -1285,7 +1285,7 @@ async function startBot(token, onState) {
         if (restored) {
           const restoredSnapshot = snapshotChannel(restored)
           if (restoredSnapshot) channelSnapshots.set(restored.id, restoredSnapshot)
-          log('warn', 'security', `РђРЅС‚РёСЃР»РёРІ: РєР°РЅР°Р» #${snapshot.name} РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅ`, {
+          log('warn', 'security', `Антислив: канал #${snapshot.name} восстановлен`, {
             oldId: channel.id,
             newId: restored.id,
             actor: actor.name,
@@ -1300,7 +1300,7 @@ async function startBot(token, onState) {
       if (snapshot) channelSnapshots.set(newChannel.id, snapshot)
       if (oldChannel.name !== newChannel.name) {
         const actor = await auditAuthor(newChannel.guild, AuditLogEvent.ChannelUpdate, newChannel.id)
-        log('info', 'channel', `РљР°РЅР°Р» #${oldChannel.name} РїРµСЂРµРёРјРµРЅРѕРІР°РЅ РІ #${newChannel.name}${actor ? ` В· РёР·РјРµРЅРёР»: ${actor.name}` : ''}`, {
+        log('info', 'channel', `Канал #${oldChannel.name} переименован в #${newChannel.name}${actor ? ` · изменил: ${actor.name}` : ''}`, {
           channelId: newChannel.id,
           type: newChannel.type,
           actor: actor?.name,
@@ -1310,26 +1310,26 @@ async function startBot(token, onState) {
     })
     on(Events.ThreadCreate, thread => {
       if (!thread?.guild) return
-      log('info', 'channel', `РЎРѕР·РґР°РЅР° РІРµС‚РєР° В«${thread.name}В»`, { channelId: thread.id, type: thread.type })
+      log('info', 'channel', `Создана ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
     })
     on(Events.ThreadDelete, thread => {
       if (!thread?.guild) return
-      log('warn', 'channel', `РЈРґР°Р»РµРЅР° РІРµС‚РєР° В«${thread.name}В»`, { channelId: thread.id, type: thread.type })
+      log('warn', 'channel', `Удалена ветка «${thread.name}»`, { channelId: thread.id, type: thread.type })
     })
     on(Events.ThreadUpdate, (oldThread, newThread) => {
       if (!newThread?.guild || !oldThread) return
       if (oldThread.name !== newThread.name) {
-        log('info', 'channel', `Р’РµС‚РєР° В«${oldThread.name}В» РїРµСЂРµРёРјРµРЅРѕРІР°РЅР° РІ В«${newThread.name}В»`, { channelId: newThread.id })
+        log('info', 'channel', `Ветка «${oldThread.name}» переименована в «${newThread.name}»`, { channelId: newThread.id })
       }
     })
     on(Events.GuildMemberAdd, member => {
-      log('info', 'member', `РџСЂРёСЃРѕРµРґРёРЅРёР»СЃСЏ: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+      log('info', 'member', `Присоединился: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
       push()
     })
     on(Events.GuildMemberRemove, async member => {
       const kicker = await auditAuthor(member.guild, AuditLogEvent.MemberKick, member.id)
       if (kicker) {
-        log('warn', 'member', `РљРёРєРЅСѓС‚: ${member.user?.tag || member.id} В· РјРѕРґРµСЂР°С‚РѕСЂ: ${kicker.name}`, {
+        log('warn', 'member', `Кикнут: ${member.user?.tag || member.id} · модератор: ${kicker.name}`, {
           memberId: member.id,
           guildId: member.guild.id,
           actor: kicker.name,
@@ -1337,7 +1337,7 @@ async function startBot(token, onState) {
         })
         void securityWatch('kick', member.guild, kicker)
       } else {
-        log('warn', 'member', `РџРѕРєРёРЅСѓР» СЃРµСЂРІРµСЂ: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
+        log('warn', 'member', `Покинул сервер: ${member.user?.tag || member.id}`, { memberId: member.id, guildId: member.guild.id })
       }
       push()
     })
@@ -1346,10 +1346,10 @@ async function startBot(token, onState) {
       const user = newMember.user?.tag || newMember.id
       if (oldMember.nickname !== newMember.nickname) {
         const actor = await auditAuthor(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id)
-        log('info', 'member', `РЎРјРµРЅРёР» РЅРёРє: ${user}${actor ? ` В· РёР·РјРµРЅРёР»: ${actor.name}` : ''}`, {
+        log('info', 'member', `Сменил ник: ${user}${actor ? ` · изменил: ${actor.name}` : ''}`, {
           memberId: newMember.id,
-          from: oldMember.nickname || '<Р±РµР· РЅРёРєР°>',
-          to: newMember.nickname || '<Р±РµР· РЅРёРєР°>',
+          from: oldMember.nickname || '<без ника>',
+          to: newMember.nickname || '<без ника>',
           actor: actor?.name,
           actorId: actor?.id
         })
@@ -1361,7 +1361,7 @@ async function startBot(token, onState) {
       const roleActor = added.length || removed.length
         ? await auditAuthor(newMember.guild, AuditLogEvent.MemberRoleUpdate, newMember.id)
         : null
-      const actorSuffix = roleActor ? ` В· РёР·РјРµРЅРёР»: ${roleActor.name}` : ''
+      const actorSuffix = roleActor ? ` · изменил: ${roleActor.name}` : ''
       if (roleActor && removed.length) {
         for (let index = 0; index < removed.length; index += 1) {
           void securityWatch('roleRemove', newMember.guild, roleActor)
@@ -1369,7 +1369,7 @@ async function startBot(token, onState) {
       }
       for (const roleId of added) {
         const role = newMember.guild?.roles?.cache?.get(roleId)
-        log('info', 'role', `${user} РїРѕР»СѓС‡РёР» СЂРѕР»СЊ В«${role?.name || roleId}В»${actorSuffix}`, {
+        log('info', 'role', `${user} получил роль «${role?.name || roleId}»${actorSuffix}`, {
           memberId: newMember.id,
           roleId,
           guildId: newMember.guild?.id,
@@ -1379,7 +1379,7 @@ async function startBot(token, onState) {
       }
       for (const roleId of removed) {
         const role = oldMember.guild?.roles?.cache?.get(roleId)
-        log('warn', 'role', `${user} Р»РёС€РёР»СЃСЏ СЂРѕР»Рё В«${role?.name || roleId}В»${actorSuffix}`, {
+        log('warn', 'role', `${user} лишился роли «${role?.name || roleId}»${actorSuffix}`, {
           memberId: newMember.id,
           roleId,
           guildId: newMember.guild?.id,
@@ -1391,7 +1391,7 @@ async function startBot(token, onState) {
     })
     on(Events.GuildRoleCreate, async role => {
       const actor = await auditAuthor(role.guild, AuditLogEvent.RoleCreate, role.id)
-      log('info', 'role', `РЎРѕР·РґР°РЅР° СЂРѕР»СЊ В«${role.name}В»${actor ? ` В· СЃРѕР·РґР°Р»: ${actor.name}` : ''}`, {
+      log('info', 'role', `Создана роль «${role.name}»${actor ? ` · создал: ${actor.name}` : ''}`, {
         roleId: role.id,
         actor: actor?.name,
         actorId: actor?.id
@@ -1399,7 +1399,7 @@ async function startBot(token, onState) {
     })
     on(Events.GuildRoleDelete, async role => {
       const actor = await auditAuthor(role.guild, AuditLogEvent.RoleDelete, role.id)
-      log('warn', 'role', `РЈРґР°Р»РµРЅР° СЂРѕР»СЊ В«${role.name}В»${actor ? ` В· СѓРґР°Р»РёР»: ${actor.name}` : ''}`, {
+      log('warn', 'role', `Удалена роль «${role.name}»${actor ? ` · удалил: ${actor.name}` : ''}`, {
         roleId: role.id,
         actor: actor?.name,
         actorId: actor?.id
@@ -1409,7 +1409,7 @@ async function startBot(token, onState) {
     on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
       if (!oldRole || !newRole || oldRole.name === newRole.name) return
       const actor = await auditAuthor(newRole.guild, AuditLogEvent.RoleUpdate, newRole.id)
-      log('info', 'role', `Р РѕР»СЊ В«${oldRole.name}В» РїРµСЂРµРёРјРµРЅРѕРІР°РЅР° РІ В«${newRole.name}В»${actor ? ` В· РёР·РјРµРЅРёР»: ${actor.name}` : ''}`, {
+      log('info', 'role', `Роль «${oldRole.name}» переименована в «${newRole.name}»${actor ? ` · изменил: ${actor.name}` : ''}`, {
         roleId: newRole.id,
         actor: actor?.name,
         actorId: actor?.id
@@ -1417,7 +1417,7 @@ async function startBot(token, onState) {
     })
     on(Events.GuildBanAdd, async ban => {
       const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanAdd, ban.user?.id)
-      log('warn', 'ban', `Р—Р°Р±Р°РЅРµРЅ: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` В· РјРѕРґРµСЂР°С‚РѕСЂ: ${actor.name}` : ''}`, {
+      log('warn', 'ban', `Забанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
         userId: ban.user?.id,
         actor: actor?.name,
         actorId: actor?.id
@@ -1426,7 +1426,7 @@ async function startBot(token, onState) {
     })
     on(Events.GuildBanRemove, async ban => {
       const actor = await auditAuthor(ban.guild, AuditLogEvent.MemberBanRemove, ban.user?.id)
-      log('info', 'ban', `Р Р°Р·Р±Р°РЅРµРЅ: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` В· РјРѕРґРµСЂР°С‚РѕСЂ: ${actor.name}` : ''}`, {
+      log('info', 'ban', `Разбанен: ${ban.user?.tag || ban.user?.id || '?'}${actor ? ` · модератор: ${actor.name}` : ''}`, {
         userId: ban.user?.id,
         actor: actor?.name,
         actorId: actor?.id
@@ -1436,9 +1436,9 @@ async function startBot(token, onState) {
       if (!reaction?.message?.guild) return
       if (reactor?.bot) return
       const author = reactor?.user?.tag || '?'
-      const channel = reaction.message.channel?.name || '<РєР°РЅР°Р»>'
+      const channel = reaction.message.channel?.name || '<канал>'
       const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
-      log('info', 'message', `${author} РґРѕР±Р°РІРёР» СЂРµР°РєС†РёСЋ ${emoji} РІ #${channel}`, {
+      log('info', 'message', `${author} добавил реакцию ${emoji} в #${channel}`, {
         channelId: reaction.message.channelId,
         messageId: reaction.message.id,
         emoji
@@ -1448,9 +1448,9 @@ async function startBot(token, onState) {
       if (!reaction?.message?.guild) return
       if (reactor?.bot) return
       const author = reactor?.user?.tag || '?'
-      const channel = reaction.message.channel?.name || '<РєР°РЅР°Р»>'
+      const channel = reaction.message.channel?.name || '<канал>'
       const emoji = reaction.emoji?.name || reaction.emoji?.id || '?'
-      log('info', 'message', `${author} СѓР±СЂР°Р» СЂРµР°РєС†РёСЋ ${emoji} РІ #${channel}`, {
+      log('info', 'message', `${author} убрал реакцию ${emoji} в #${channel}`, {
         channelId: reaction.message.channelId,
         messageId: reaction.message.id,
         emoji
@@ -1459,18 +1459,18 @@ async function startBot(token, onState) {
     on(Events.GuildUpdate, (oldGuild, newGuild) => {
       if (!oldGuild || !newGuild) return
       if (oldGuild.name !== newGuild.name) {
-        log('info', 'guild', `РЎРµСЂРІРµСЂ РїРµСЂРµРёРјРµРЅРѕРІР°РЅ: В«${oldGuild.name}В» в†’ В«${newGuild.name}В»`, { guildId: newGuild.id })
+        log('info', 'guild', `Сервер переименован: «${oldGuild.name}» → «${newGuild.name}»`, { guildId: newGuild.id })
       }
     })
     on(Events.GuildEmojiCreate, emoji => {
-      log('info', 'role', `Р”РѕР±Р°РІР»РµРЅ СЌРјРѕРґР·Рё ${emoji.name}`, { emojiId: emoji.id })
+      log('info', 'role', `Добавлен эмодзи ${emoji.name}`, { emojiId: emoji.id })
     })
     on(Events.GuildEmojiDelete, emoji => {
-      log('warn', 'role', `РЈРґР°Р»С‘РЅ СЌРјРѕРґР·Рё ${emoji.name}`, { emojiId: emoji.id })
+      log('warn', 'role', `Удалён эмодзи ${emoji.name}`, { emojiId: emoji.id })
     })
     on(Events.GuildEmojiUpdate, (oldEmoji, newEmoji) => {
       if (oldEmoji && newEmoji && oldEmoji.name !== newEmoji.name) {
-        log('info', 'role', `Р­РјРѕРґР·Рё ${oldEmoji.name} РїРµСЂРµРёРјРµРЅРѕРІР°РЅ РІ ${newEmoji.name}`, { emojiId: newEmoji.id })
+        log('info', 'role', `Эмодзи ${oldEmoji.name} переименован в ${newEmoji.name}`, { emojiId: newEmoji.id })
       }
     })
 
@@ -1481,7 +1481,7 @@ async function startBot(token, onState) {
         try {
           if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
             await interaction.reply({
-              content: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕР±СЂР°Р±РѕС‚Р°С‚СЊ РґРµР№СЃС‚РІРёРµ. РџРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰С‘ СЂР°Р·.',
+              content: 'Не удалось обработать действие. Попробуйте ещё раз.',
               ephemeral: true
             })
           }
@@ -1550,41 +1550,41 @@ async function refreshMembers() {
 }
 
 async function toggleRole({ guildId, memberId, roleId, add }) {
-  if (!client) throw new Error('Р‘РѕС‚ РЅРµ Р·Р°РїСѓС‰РµРЅ')
+  if (!client) throw new Error('Бот не запущен')
   const guild = client.guilds.cache.get(String(guildId)) || (await client.guilds.fetch(String(guildId)))
-  if (!guild) throw new Error('РЎРµСЂРІРµСЂ РЅРµ РЅР°Р№РґРµРЅ')
+  if (!guild) throw new Error('Сервер не найден')
   const member = guild.members.cache.get(String(memberId)) || (await guild.members.fetch(String(memberId)))
-  if (!member) throw new Error('РЈС‡Р°СЃС‚РЅРёРє РЅРµ РЅР°Р№РґРµРЅ')
+  if (!member) throw new Error('Участник не найден')
   const role = guild.roles.cache.get(String(roleId)) || (await guild.roles.fetch(String(roleId)))
-  if (!role) throw new Error('Р РѕР»СЊ РЅРµ РЅР°Р№РґРµРЅР°')
-  if (role.managed) throw new Error('Р­С‚РѕР№ СЂРѕР»СЊСЋ СѓРїСЂР°РІР»СЏРµС‚ РёРЅС‚РµРіСЂР°С†РёСЏ')
+  if (!role) throw new Error('Роль не найдена')
+  if (role.managed) throw new Error('Этой ролью управляет интеграция')
   if (add) await member.roles.add(role)
   else await member.roles.remove(role)
-  log('info', 'role', `РЈС‡Р°СЃС‚РЅРёРєСѓ ${member.user?.tag || member.id} ${add ? 'РІС‹РґР°РЅР°' : 'СЃРЅСЏС‚Р°'} СЂРѕР»СЊ В«${role.name}В»`, { guildId: guild.id })
+  log('info', 'role', `Участнику ${member.user?.tag || member.id} ${add ? 'выдана' : 'снята'} роль «${role.name}»`, { guildId: guild.id })
   push()
 }
 
 function applicationPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0xff3052)
-    .setTitle('РќР°Р±РѕСЂ РІ СЃРµРјСЊСЋ В«РњР°Р№СЃРєРёРµВ»')
+    .setTitle('Набор в семью «Майские»')
     .setDescription(
-      'РҐРѕС‡РµС€СЊ СЃС‚Р°С‚СЊ С‡Р°СЃС‚СЊСЋ СЃРµРјСЊРё? Р—Р°РїРѕР»РЅРё Р°РЅРєРµС‚Сѓ вЂ” СЂСѓРєРѕРІРѕРґСЃС‚РІРѕ СЂР°СЃСЃРјРѕС‚СЂРёС‚ РµС‘ Рё СЃРІСЏР¶РµС‚СЃСЏ СЃ С‚РѕР±РѕР№.\n\nРќР°Р¶РјРё РєРЅРѕРїРєСѓ РЅРёР¶Рµ, С‡С‚РѕР±С‹ РЅР°С‡Р°С‚СЊ.'
+      'Хочешь стать частью семьи? Заполни анкету — руководство рассмотрит её и свяжется с тобой.\n\nНажми кнопку ниже, чтобы начать.'
     )
-    .setFooter({ text: 'FoxBot вЂў Р°РЅРєРµС‚С‹ РєР°РЅРґРёРґР°С‚РѕРІ' })
+    .setFooter({ text: 'FoxBot • анкеты кандидатов' })
 }
 
 function applicationPanelRow() {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('apply:start').setLabel('Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°Рј').setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId('apply:start').setLabel('Вступить к нам').setStyle(ButtonStyle.Primary)
   )
 }
 
 function reviewEmbed(application) {
   const embed = new EmbedBuilder()
     .setColor(applicationStatusColor(application.status))
-    .setTitle('РђРЅРєРµС‚Р° РєР°РЅРґРёРґР°С‚Р°')
-    .setDescription(`<@${application.userId}> В· **${application.displayName}**`)
+    .setTitle('Анкета кандидата')
+    .setDescription(`<@${application.userId}> · **${application.displayName}**`)
     .addFields(
       application.answers.map((answer, index) => ({
         name: truncate(`${index + 1}. ${answer.label}`, 256),
@@ -1592,7 +1592,7 @@ function reviewEmbed(application) {
       }))
     )
     .addFields({
-      name: 'РЎС‚Р°С‚СѓСЃ',
+      name: 'Статус',
       value: applicationStatusLabel(application.status),
       inline: true
     })
@@ -1602,7 +1602,7 @@ function reviewEmbed(application) {
   if (application.avatar) embed.setThumbnail(application.avatar)
   if (application.reviewedBy) {
     embed.addFields({
-      name: 'Р Р°СЃСЃРјРѕС‚СЂРµР»',
+      name: 'Рассмотрел',
       value: truncate(application.reviewedBy, 256),
       inline: true
     })
@@ -1615,12 +1615,12 @@ function reviewRow(application) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`app:approve:${application.id}`)
-      .setLabel('РћРґРѕР±СЂРёС‚СЊ')
+      .setLabel('Одобрить')
       .setStyle(ButtonStyle.Success)
       .setDisabled(disabled),
     new ButtonBuilder()
       .setCustomId(`app:reject:${application.id}`)
-      .setLabel('РћС‚РєР»РѕРЅРёС‚СЊ')
+      .setLabel('Отклонить')
       .setStyle(ButtonStyle.Danger)
       .setDisabled(disabled)
   )
@@ -1629,14 +1629,14 @@ function reviewRow(application) {
 async function ensureApplyPanel(guild, force = false) {
   const config = getConfig(guild)
   if (!config.applyChannelId) {
-    return { ok: false, error: 'РќРµ РІС‹Р±СЂР°РЅ РєР°РЅР°Р» РґР»СЏ РєРЅРѕРїРєРё В«Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°РјВ».' }
+    return { ok: false, error: 'Не выбран канал для кнопки «Вступить к нам».' }
   }
 
   const channel =
     guild.channels.cache.get(config.applyChannelId) ||
     (await guild.channels.fetch(config.applyChannelId).catch(() => null))
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» РґР»СЏ РєРЅРѕРїРєРё В«Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°РјВ» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал для кнопки «Вступить к нам» не найден.' }
   }
 
   const store = getStore()
@@ -1722,7 +1722,7 @@ async function showApplicationModal(interaction, session) {
 
   const modal = new ModalBuilder()
     .setCustomId(`apply:modal:${session.id}:${session.step}`)
-    .setTitle(`РђРЅРєРµС‚Р° В· С€Р°Рі ${session.step + 1}/${total}`)
+    .setTitle(`Анкета · шаг ${session.step + 1}/${total}`)
 
   for (const question of questions) {
     const input = new TextInputBuilder()
@@ -1743,7 +1743,7 @@ async function startApplicationSession(interaction) {
 
   const questions = questionsFor(interaction.guild)
   if (!questions.length) {
-    return interaction.reply({ content: 'Р’РѕРїСЂРѕСЃС‹ Р°РЅРєРµС‚С‹ РЅРµ РЅР°СЃС‚СЂРѕРµРЅС‹.', ephemeral: true })
+    return interaction.reply({ content: 'Вопросы анкеты не настроены.', ephemeral: true })
   }
 
   const session = {
@@ -1767,14 +1767,14 @@ async function continueApplicationSession(interaction) {
 
   if (!session || session.userId !== interaction.user.id || session.guildId !== interaction.guild?.id) {
     return interaction.reply({
-      content: 'Р¤РѕСЂРјР° СѓСЃС‚Р°СЂРµР»Р°. РќР°С‡РЅРёС‚Рµ Р·Р°РЅРѕРІРѕ РєРЅРѕРїРєРѕР№ В«Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°РјВ».',
+      content: 'Форма устарела. Начните заново кнопкой «Вступить к нам».',
       ephemeral: true
     })
   }
 
   if (session.step >= applicationStepCount(session)) {
     applicationSessions.delete(session.id)
-    return interaction.reply({ content: 'Р¤РѕСЂРјР° СѓР¶Рµ Р·Р°РІРµСЂС€РµРЅР°. РќР°С‡РЅРёС‚Рµ Р·Р°РЅРѕРІРѕ.', ephemeral: true })
+    return interaction.reply({ content: 'Форма уже завершена. Начните заново.', ephemeral: true })
   }
 
   session.updatedAt = Date.now()
@@ -1789,7 +1789,7 @@ async function handleApplicationSubmit(interaction) {
   const session = applicationSessions.get(parts[2])
   if (!session || session.userId !== interaction.user.id || session.guildId !== interaction.guild.id) {
     return interaction.reply({
-      content: 'Р¤РѕСЂРјР° СѓСЃС‚Р°СЂРµР»Р°. РќР°С‡РЅРёС‚Рµ Р·Р°РЅРѕРІРѕ РєРЅРѕРїРєРѕР№ В«Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°РјВ».',
+      content: 'Форма устарела. Начните заново кнопкой «Вступить к нам».',
       ephemeral: true
     })
   }
@@ -1797,7 +1797,7 @@ async function handleApplicationSubmit(interaction) {
   const step = Number(parts[3])
   if (!Number.isInteger(step) || step !== session.step) {
     return interaction.reply({
-      content: 'РЁР°Рі С„РѕСЂРјС‹ СѓСЃС‚Р°СЂРµР». РќР°С‡РЅРёС‚Рµ Р·Р°РЅРѕРІРѕ РєРЅРѕРїРєРѕР№ В«Р’СЃС‚СѓРїРёС‚СЊ Рє РЅР°РјВ».',
+      content: 'Шаг формы устарел. Начните заново кнопкой «Вступить к нам».',
       ephemeral: true
     })
   }
@@ -1819,11 +1819,11 @@ async function handleApplicationSubmit(interaction) {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`apply:next:${session.id}`)
-        .setLabel('РџСЂРѕРґРѕР»Р¶РёС‚СЊ')
+        .setLabel('Продолжить')
         .setStyle(ButtonStyle.Primary)
     )
     return interaction.editReply({
-      content: `РЁР°Рі ${step + 1} РёР· ${total} Р·Р°РїРѕР»РЅРµРЅ. РќР°Р¶РјРёС‚Рµ В«РџСЂРѕРґРѕР»Р¶РёС‚СЊВ», С‡С‚РѕР±С‹ РѕС‚РІРµС‚РёС‚СЊ РЅР° РѕСЃС‚Р°Р»СЊРЅС‹Рµ РІРѕРїСЂРѕСЃС‹.`,
+      content: `Шаг ${step + 1} из ${total} заполнен. Нажмите «Продолжить», чтобы ответить на остальные вопросы.`,
       components: [row]
     })
   }
@@ -1834,12 +1834,12 @@ async function handleApplicationSubmit(interaction) {
 
 async function finalizeApplication(interaction, session) {
   const guild = interaction.guild
-  if (!guild) return interaction.editReply({ content: 'РЎРµСЂРІРµСЂ РЅРµ РЅР°Р№РґРµРЅ.' })
+  if (!guild) return interaction.editReply({ content: 'Сервер не найден.' })
 
   const store = getStore()
   const list = store.applications[guild.id] || []
   if (list.some(application => application.userId === interaction.user.id && application.status === 'pending')) {
-    return interaction.editReply({ content: 'РЈ РІР°СЃ СѓР¶Рµ РµСЃС‚СЊ Р°РЅРєРµС‚Р° РЅР° СЂР°СЃСЃРјРѕС‚СЂРµРЅРёРё. Р”РѕР¶РґРёС‚РµСЃСЊ СЂРµС€РµРЅРёСЏ.' })
+    return interaction.editReply({ content: 'У вас уже есть анкета на рассмотрении. Дождитесь решения.' })
   }
 
   const config = getConfig(guild)
@@ -1875,12 +1875,12 @@ async function finalizeApplication(interaction, session) {
   if (!sent) {
     return interaction.editReply({
       content:
-        'РђРЅРєРµС‚Р° СЃРѕС…СЂР°РЅРµРЅР°, РЅРѕ РѕС‚РїСЂР°РІРёС‚СЊ РµС‘ РІ РєР°РЅР°Р» РЅРµ СѓРґР°Р»РѕСЃСЊ. Р СѓРєРѕРІРѕРґСЃС‚РІРѕ СѓРІРёРґРёС‚ Р·Р°СЏРІРєСѓ РІ РїР°РЅРµР»Рё FoxBot.'
+        'Анкета сохранена, но отправить её в канал не удалось. Руководство увидит заявку в панели FoxBot.'
     })
   }
 
   return interaction.editReply({
-    content: 'РђРЅРєРµС‚Р° РѕС‚РїСЂР°РІР»РµРЅР° РІ В«РђРЅРєРµС‚С‹ РєР°РЅРґРёРґР°С‚РѕРІВ». РћР¶РёРґР°Р№С‚Рµ СЂРµС€РµРЅРёСЏ.'
+    content: 'Анкета отправлена в «Анкеты кандидатов». Ожидайте решения.'
   })
 }
 
@@ -1890,7 +1890,7 @@ async function handleReviewButton(interaction) {
     interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
   if (!allowed) {
     return interaction.reply({
-      content: 'РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РїСЂР°РІ РґР»СЏ СЂР°СЃСЃРјРѕС‚СЂРµРЅРёСЏ Р°РЅРєРµС‚.',
+      content: 'Недостаточно прав для рассмотрения анкет.',
       ephemeral: true
     })
   }
@@ -1901,16 +1901,16 @@ async function handleReviewButton(interaction) {
 
   const result = await reviewApplication(id, approve, interaction.user.username)
   if (!result.ok) {
-    return interaction.editReply({ content: result.error || 'РќРµ СѓРґР°Р»РѕСЃСЊ СЂР°СЃСЃРјРѕС‚СЂРµС‚СЊ Р°РЅРєРµС‚Сѓ.' })
+    return interaction.editReply({ content: result.error || 'Не удалось рассмотреть анкету.' })
   }
 
   return interaction.editReply({
-    content: approve ? 'РђРЅРєРµС‚Р° РѕРґРѕР±СЂРµРЅР°, СЂРѕР»Рё РІС‹РґР°РЅС‹.' : 'РђРЅРєРµС‚Р° РѕС‚РєР»РѕРЅРµРЅР°.'
+    content: approve ? 'Анкета одобрена, роли выданы.' : 'Анкета отклонена.'
   })
 }
 
-async function reviewApplication(id, approve, reviewer = 'РџР°РЅРµР»СЊ FoxBot') {
-  if (!client) return { ok: false, error: 'Р‘РѕС‚ РЅРµ Р·Р°РїСѓС‰РµРЅ.' }
+async function reviewApplication(id, approve, reviewer = 'Панель FoxBot') {
+  if (!client) return { ok: false, error: 'Бот не запущен.' }
 
   const store = getStore()
   let guild = null
@@ -1925,33 +1925,33 @@ async function reviewApplication(id, approve, reviewer = 'РџР°РЅРµР»С
     }
   }
 
-  if (!application) return { ok: false, error: 'РђРЅРєРµС‚Р° РЅРµ РЅР°Р№РґРµРЅР°.' }
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РЅР°Р№РґРµРЅ.' }
-  if (application.status !== 'pending') return { ok: false, error: 'РђРЅРєРµС‚Р° СѓР¶Рµ СЂР°СЃСЃРјРѕС‚СЂРµРЅР°.' }
+  if (!application) return { ok: false, error: 'Анкета не найдена.' }
+  if (!guild) return { ok: false, error: 'Сервер не найден.' }
+  if (application.status !== 'pending') return { ok: false, error: 'Анкета уже рассмотрена.' }
 
   if (approve) {
     const config = getConfig(guild)
     const roleIds = [...new Set((config.approveRoleIds || []).map(String))]
     if (!roleIds.length) {
-      return { ok: false, error: 'Р’ РЅР°СЃС‚СЂРѕР№РєР°С… Р°РЅРєРµС‚ РЅРµ РІС‹Р±СЂР°РЅС‹ СЂРѕР»Рё РґР»СЏ РѕРґРѕР±СЂРµРЅРёСЏ.' }
+      return { ok: false, error: 'В настройках анкет не выбраны роли для одобрения.' }
     }
 
     const member = await guild.members.fetch(application.userId).catch(() => null)
-    if (!member) return { ok: false, error: 'РљР°РЅРґРёРґР°С‚ РЅРµ РЅР°Р№РґРµРЅ РЅР° СЃРµСЂРІРµСЂРµ.' }
+    if (!member) return { ok: false, error: 'Кандидат не найден на сервере.' }
 
     const me = guild.members.me
-    if (!me) return { ok: false, error: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ СЂРѕР»СЊ Р±РѕС‚Р°.' }
+    if (!me) return { ok: false, error: 'Не удалось определить роль бота.' }
 
     const roles = roleIds.map(roleId => guild.roles.cache.get(roleId)).filter(Boolean)
     if (roles.length !== roleIds.length) {
-      return { ok: false, error: 'РќРµРєРѕС‚РѕСЂС‹Рµ СЂРѕР»Рё РёР· РЅР°СЃС‚СЂРѕРµРє РЅРµ РЅР°Р№РґРµРЅС‹ РЅР° СЃРµСЂРІРµСЂРµ.' }
+      return { ok: false, error: 'Некоторые роли из настроек не найдены на сервере.' }
     }
 
     const blocked = roles.filter(role => role.managed || role.position >= me.roles.highest.position)
     if (blocked.length) {
       return {
         ok: false,
-        error: `Р РѕР»СЊ FoxBot РЅРёР¶Рµ: ${blocked.map(role => role.name).join(', ')}. РџРѕРґРЅРёРјРёС‚Рµ СЂРѕР»СЊ Р±РѕС‚Р° РІС‹С€Рµ СЌС‚РёС… СЂРѕР»РµР№.`
+        error: `Роль FoxBot ниже: ${blocked.map(role => role.name).join(', ')}. Поднимите роль бота выше этих ролей.`
       }
     }
 
@@ -1965,28 +1965,28 @@ async function reviewApplication(id, approve, reviewer = 'РџР°РЅРµР»С
     const pickAnswer = patterns =>
       answers.find(answer => patterns.some(pattern => pattern.test(String(answer?.label || ''))))
     const nickAnswer =
-      pickAnswer([/С„РёРѕ|С„\.?\s*Рё\.?\s*Рѕ/i]) ||
-      pickAnswer([/РЅРёРєРЅРµР№Рј|РёРіСЂРѕРІРѕР№\s+РЅРёРє/i]) ||
-      pickAnswer([/РЅРёРє/i]) ||
-      pickAnswer([/РёРјСЏ/i])
+      pickAnswer([/фио|ф\.?\s*и\.?\s*о/i]) ||
+      pickAnswer([/никнейм|игровой\s+ник/i]) ||
+      pickAnswer([/ник/i]) ||
+      pickAnswer([/имя/i])
     const cleanNick = String(nickAnswer?.value || '').replace(/\s+/g, ' ').trim()
     if (cleanNick) {
       if (me.permissions.has(PermissionFlagsBits.ManageNicknames)) {
         const nickname = `[ 1 ] ${cleanNick}`.slice(0, 32)
         try {
           await member.setNickname(nickname)
-          log('info', 'application', `РќРёРє РёР·РјРµРЅС‘РЅ: ${nickname}`, {
+          log('info', 'application', `Ник изменён: ${nickname}`, {
             memberId: member.id,
             guildId: guild.id
           })
         } catch (error) {
-          log('warn', 'application', `РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РјРµРЅРёС‚СЊ РЅРёРє ${application.username || application.userId}`, {
+          log('warn', 'application', `Не удалось изменить ник ${application.username || application.userId}`, {
             error: String(error?.message || error),
             guildId: guild.id
           })
         }
       } else {
-        log('warn', 'application', 'РќРµС‚ РїСЂР°РІР° В«РЈРїСЂР°РІР»СЏС‚СЊ РЅРёРєРЅРµР№РјР°РјРёВ» вЂ” РЅРёРє РЅРµ РёР·РјРµРЅС‘РЅ', { guildId: guild.id })
+        log('warn', 'application', 'Нет права «Управлять никнеймами» — ник не изменён', { guildId: guild.id })
       }
     }
 
@@ -1998,7 +1998,7 @@ async function reviewApplication(id, approve, reviewer = 'РџР°РЅРµР»С
   application.reviewedAt = new Date().toISOString()
   application.reviewedBy = reviewer
   saveStore()
-  log('info', 'application', `${approve ? 'РћРґРѕР±СЂРµРЅР°' : 'РћС‚РєР»РѕРЅРµРЅР°'} Р°РЅРєРµС‚Р° ${application.username || application.userId} (${id})`, { reviewer, guildId: application.guildId })
+  log('info', 'application', `${approve ? 'Одобрена' : 'Отклонена'} анкета ${application.username || application.userId} (${id})`, { reviewer, guildId: application.guildId })
   await updateReviewMessage(guild, application).catch(() => {})
   push()
 
@@ -2010,7 +2010,7 @@ async function handleInteraction(interaction) {
 
   const user = interaction.user?.tag || interaction.user?.username || '?'
   if (interaction.isButton()) {
-    log('info', 'interaction', `РљРЅРѕРїРєР° (${user}): ${interaction.customId}`)
+    log('info', 'interaction', `Кнопка (${user}): ${interaction.customId}`)
     if (interaction.customId === 'apply:start') return startApplicationSession(interaction)
     if (interaction.customId.startsWith('apply:next:')) return continueApplicationSession(interaction)
     if (interaction.customId === 'report:open') return openReportPicker(interaction)
@@ -2033,7 +2033,7 @@ async function handleInteraction(interaction) {
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
-        return interaction.reply({ content: 'РЎРѕР±С‹С‚РёРµ РЅРµ РЅР°Р№РґРµРЅРѕ. РџРѕРїСЂРѕР±СѓР№ РµС‰С‘ СЂР°Р·.', ephemeral: true })
+        return interaction.reply({ content: 'Событие не найдено. Попробуй ещё раз.', ephemeral: true })
       }
       return showReportModal(interaction, event)
     }
@@ -2043,12 +2043,12 @@ async function handleInteraction(interaction) {
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('report:pick:')) {
-    log('info', 'interaction', `Р’С‹Р±РѕСЂ СЃРѕР±С‹С‚РёСЏ (${user}): ${interaction.values?.[0] || ''}`)
+    log('info', 'interaction', `Выбор события (${user}): ${interaction.values?.[0] || ''}`)
     return handleReportSelect(interaction)
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId === 'activity:pick') {
-    log('info', 'interaction', `Р’С‹Р±РѕСЂ Р°РєС‚РёРІРЅРѕСЃС‚Рё (${user}): ${interaction.values?.[0] || ''}`)
+    log('info', 'interaction', `Выбор активности (${user}): ${interaction.values?.[0] || ''}`)
     return showActivityModal(interaction, interaction.values?.[0] || '')
   }
 
@@ -2058,39 +2058,39 @@ async function handleInteraction(interaction) {
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('apply:modal:')) {
-    log('info', 'interaction', `РћС‚РїСЂР°РІР»РµРЅР° Р°РЅРєРµС‚Р° (${user})`)
+    log('info', 'interaction', `Отправлена анкета (${user})`)
     return handleApplicationSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('report:modal:')) {
-    log('info', 'interaction', `РћС‚РїСЂР°РІР»РµРЅ РѕС‚С‡С‘С‚ (${user})`)
+    log('info', 'interaction', `Отправлен отчёт (${user})`)
     return handleReportSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId === 'hire:modal') {
-    log('info', 'interaction', `РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚: РѕС‚С‡С‘С‚ (${user})`)
+    log('info', 'interaction', `Кадровый аудит: отчёт (${user})`)
     return handleHireSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('dept:modal:')) {
-    log('info', 'interaction', `Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» (${user})`)
+    log('info', 'interaction', `Заявка в отдел (${user})`)
     return handleDepartmentSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId === 'promo:modal') {
-    log('info', 'interaction', `Р—Р°СЏРІРєР° РЅР° РїРѕРІС‹С€РµРЅРёРµ (${user})`)
+    log('info', 'interaction', `Заявка на повышение (${user})`)
     return handlePromotionSubmit(interaction)
   }
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('activity:modal:')) {
-    log('info', 'interaction', `РђРєС‚РёРІРЅРѕСЃС‚СЊ (${user}): ${interaction.customId.split(':')[2] || ''}`)
+    log('info', 'interaction', `Активность (${user}): ${interaction.customId.split(':')[2] || ''}`)
     return handleActivitySubmit(interaction)
   }
 }
 
 async function saveApplicationConfig(input) {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
 
   const applyChannelId = String(input?.applyChannelId || '')
   const reviewChannelId = String(input?.reviewChannelId || '')
@@ -2099,28 +2099,28 @@ async function saveApplicationConfig(input) {
   ]
 
   if (!applyChannelId || !reviewChannelId) {
-    return { ok: false, error: 'Р’С‹Р±РµСЂРёС‚Рµ РѕР±Р° РєР°РЅР°Р»Р°.' }
+    return { ok: false, error: 'Выберите оба канала.' }
   }
 
   for (const [label, channelId] of [
-    ['РєРЅРѕРїРєРё', applyChannelId],
-    ['Р°РЅРєРµС‚', reviewChannelId]
+    ['кнопки', applyChannelId],
+    ['анкет', reviewChannelId]
   ]) {
     const channel =
       guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
     if (!channel || !channel.isTextBased?.()) {
-      return { ok: false, error: `РљР°РЅР°Р» ${label} РЅРµ РЅР°Р№РґРµРЅ РёР»Рё РЅРµ СЏРІР»СЏРµС‚СЃСЏ С‚РµРєСЃС‚РѕРІС‹Рј.` }
+      return { ok: false, error: `Канал ${label} не найден или не является текстовым.` }
     }
   }
 
   const validRoleIds = approveRoleIds.filter(roleId => guild.roles.cache.has(roleId))
   if (validRoleIds.length !== approveRoleIds.length) {
-    return { ok: false, error: 'РќРµРєРѕС‚РѕСЂС‹Рµ РІС‹Р±СЂР°РЅРЅС‹Рµ СЂРѕР»Рё РЅРµ РЅР°Р№РґРµРЅС‹ РЅР° СЃРµСЂРІРµСЂРµ.' }
+    return { ok: false, error: 'Некоторые выбранные роли не найдены на сервере.' }
   }
 
   const questions = normalizeQuestions(input?.questions)
   if (!questions.length) {
-    return { ok: false, error: 'Р”РѕР±Р°РІСЊС‚Рµ С…РѕС‚СЏ Р±С‹ РѕРґРёРЅ РІРѕРїСЂРѕСЃ Р°РЅРєРµС‚С‹.' }
+    return { ok: false, error: 'Добавьте хотя бы один вопрос анкеты.' }
   }
 
   const store = getStore()
@@ -2139,13 +2139,13 @@ async function saveApplicationConfig(input) {
 function fillDmPlaceholders(text, { nick, guild }) {
   const name = String(nick || '').trim()
   return String(text || '')
-    .replace(/\{С„РёРѕ\}/gi, name)
-    .replace(/\{РЅРёРє(?:РЅРµР№Рј)?\}/gi, name)
-    .replace(/\{СЃРµСЂРІРµСЂ\}/gi, guild?.name || '')
+    .replace(/\{фио\}/gi, name)
+    .replace(/\{ник(?:нейм)?\}/gi, name)
+    .replace(/\{сервер\}/gi, guild?.name || '')
 }
 
 function splitDmText(text, size = 1900) {
-  const value = String(text || '').trim() || 'РђРЅРєРµС‚Р° РѕРґРѕР±СЂРµРЅР°.'
+  const value = String(text || '').trim() || 'Анкета одобрена.'
   const chunks = []
   let rest = value
   while (rest.length > size) {
@@ -2174,7 +2174,7 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
     if (dm.mode === 'embed') {
       const embed = new EmbedBuilder()
         .setColor(normalizeHexColor(dm.color))
-        .setDescription(text || 'РђРЅРєРµС‚Р° РѕРґРѕР±СЂРµРЅР°.')
+        .setDescription(text || 'Анкета одобрена.')
       if (dm.title) embed.setTitle(dm.title)
       if (files.length) embed.setImage(`attachment://${files[0].name}`)
       await user.send({ embeds: [embed], files })
@@ -2205,12 +2205,12 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
         }
       }
     }
-    log('info', 'application', `РћС‚РїСЂР°РІР»РµРЅРѕ Р›РЎ: ${application.username || application.userId}`, {
+    log('info', 'application', `Отправлено ЛС: ${application.username || application.userId}`, {
       guildId: guild.id,
       memberId: member.id
     })
   } catch (error) {
-    log('warn', 'application', `РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РїСЂР°РІРёС‚СЊ Р›РЎ ${application.username || application.userId} вЂ” ${friendly(error?.message || error)}`, {
+    log('warn', 'application', `Не удалось отправить ЛС ${application.username || application.userId} — ${friendly(error?.message || error)}`, {
       guildId: guild.id
     })
   }
@@ -2218,7 +2218,7 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
 
 async function publishApplicationPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   try {
     const result = await ensureApplyPanel(guild, true)
     if (result.ok) push()
@@ -2235,16 +2235,16 @@ function reportEventByKey(key) {
 function reportPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x2ecc71)
-    .setTitle('РћС‚С‡С‘С‚С‹ Рѕ СЃРѕР±С‹С‚РёСЏС…')
+    .setTitle('Отчёты о событиях')
     .setDescription(
-      'Р’С‹Р±РµСЂРё СЃРѕР±С‹С‚РёРµ, СѓРєР°Р¶Рё РІСЂРµРјСЏ СЃ СЃРєСЂРёРЅС€РѕС‚Р° Рё РїСЂРёР»РѕР¶Рё СЃРєСЂРёРЅС€РѕС‚ СѓС‡Р°СЃС‚РёСЏ. РЎРєСЂРёРЅС€РѕС‚ СѓСЃРїРµС…Р° РЅСѓР¶РµРЅ С‚РѕР»СЊРєРѕ РµСЃР»Рё СѓС‡Р°СЃС‚РёРµ Р±С‹Р»Рѕ СѓСЃРїРµС€РЅС‹Рј вЂ” С„Р°Р№Р»С‹ РјРѕР¶РЅРѕ РїСЂРѕСЃС‚Рѕ РїРµСЂРµС‚Р°С‰РёС‚СЊ РІ С„РѕСЂРјСѓ.\n\nРќР°Р¶РјРё РєРЅРѕРїРєСѓ РЅРёР¶Рµ, С‡С‚РѕР±С‹ РѕСЃС‚Р°РІРёС‚СЊ РѕС‚С‡С‘С‚.'
+      'Выбери событие, укажи время с скриншота и приложи скриншот участия. Скриншот успеха нужен только если участие было успешным — файлы можно просто перетащить в форму.\n\nНажми кнопку ниже, чтобы оставить отчёт.'
     )
-    .setFooter({ text: 'FoxBot вЂў Р°СЂС…РёРІ РѕС‚С‡С‘С‚РѕРІ' })
+    .setFooter({ text: 'FoxBot • архив отчётов' })
 }
 
 function reportPanelRow() {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('report:open').setLabel('РћСЃС‚Р°РІРёС‚СЊ РѕС‚С‡С‘С‚').setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId('report:open').setLabel('Оставить отчёт').setStyle(ButtonStyle.Primary)
   )
 }
 
@@ -2253,7 +2253,7 @@ async function ensureReportPanel(guild, force = false) {
     guild.channels.cache.get(REPORT_CHANNEL_ID) ||
     (await guild.channels.fetch(REPORT_CHANNEL_ID).catch(() => null))
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«РћС‚С‡С‘С‚С‹ Рѕ СЃРѕР±С‹С‚РёСЏС…В» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «Отчёты о событиях» не найден.' }
   }
 
   const store = getReportStore()
@@ -2279,8 +2279,8 @@ async function ensureReportPanel(guild, force = false) {
 
 function reportSelectRows(selectedKey = '') {
   return [
-    ['family', 'РЎРµРјСЊСЏ, Р·Р°С…РІР°С‚С‹, РЅР°Р»С‘С‚С‹'],
-    ['events', 'Р’РѕР№РЅС‹ Рё СЃРѕР±С‹С‚РёСЏ']
+    ['family', 'Семья, захваты, налёты'],
+    ['events', 'Войны и события']
   ].map(([group, placeholder]) => {
     const options = REPORT_EVENTS.filter(event => event.group === group).map(event => ({
       label: event.label,
@@ -2298,7 +2298,7 @@ function reportSelectRows(selectedKey = '') {
 
 async function openReportPicker(interaction) {
   await interaction.reply({
-    content: 'Р’С‹Р±РµСЂРё СЃРѕР±С‹С‚РёРµ РёР· СЃРїРёСЃРєР°:',
+    content: 'Выбери событие из списка:',
     components: reportSelectRows(),
     ephemeral: true
   })
@@ -2307,7 +2307,7 @@ async function openReportPicker(interaction) {
 async function handleReportSelect(interaction) {
   const event = reportEventByKey(interaction.values[0])
   if (!event) {
-    return interaction.update({ content: 'РЎРѕР±С‹С‚РёРµ РЅРµ РЅР°Р№РґРµРЅРѕ. РџРѕРїСЂРѕР±СѓР№ РµС‰С‘ СЂР°Р·.', components: [] })
+    return interaction.update({ content: 'Событие не найдено. Попробуй ещё раз.', components: [] })
   }
 
   const rows = reportSelectRows(event.key)
@@ -2315,13 +2315,13 @@ async function handleReportSelect(interaction) {
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`report:form:${event.key}`)
-        .setLabel('Р—Р°РїРѕР»РЅРёС‚СЊ РѕС‚С‡С‘С‚')
+        .setLabel('Заполнить отчёт')
         .setStyle(ButtonStyle.Primary)
     )
   )
 
   await interaction.update({
-    content: `Р’С‹Р±СЂР°РЅРѕ: **${event.name}**`,
+    content: `Выбрано: **${event.name}**`,
     components: rows
   })
 }
@@ -2329,11 +2329,11 @@ async function handleReportSelect(interaction) {
 async function showReportModal(interaction, event) {
   const modal = new ModalBuilder()
     .setCustomId(`report:modal:${event.key}`)
-    .setTitle('РћС‚С‡С‘С‚ Рѕ СЃРѕР±С‹С‚РёРё')
+    .setTitle('Отчёт о событии')
 
   modal.addComponents(
     new LabelBuilder()
-      .setLabel('РќР°РёРјРµРЅРѕРІР°РЅРёРµ СЃРѕР±С‹С‚РёСЏ')
+      .setLabel('Наименование события')
       .setTextInputComponent(
         new TextInputBuilder()
           .setCustomId('event')
@@ -2343,8 +2343,8 @@ async function showReportModal(interaction, event) {
           .setValue(event.name)
       ),
     new LabelBuilder()
-      .setLabel('Р’СЂРµРјСЏ РїРѕ СЃРєСЂРёРЅС€РѕС‚Сѓ (Р§Р§:РњРњ)')
-      .setDescription('Р•РґРёРЅС‹Р№ С„РѕСЂРјР°С‚: 21:30')
+      .setLabel('Время по скриншоту (ЧЧ:ММ)')
+      .setDescription('Единый формат: 21:30')
       .setTextInputComponent(
         new TextInputBuilder()
           .setCustomId('time')
@@ -2354,8 +2354,8 @@ async function showReportModal(interaction, event) {
           .setPlaceholder('21:30')
       ),
     new LabelBuilder()
-      .setLabel('РЎРєСЂРёРЅС€РѕС‚ СѓС‡Р°СЃС‚РёСЏ')
-      .setDescription('РџРµСЂРµС‚Р°С‰Рё РёР·РѕР±СЂР°Р¶РµРЅРёРµ РІ СЌС‚Рѕ РїРѕР»Рµ')
+      .setLabel('Скриншот участия')
+      .setDescription('Перетащи изображение в это поле')
       .setFileUploadComponent(
         new FileUploadBuilder()
           .setCustomId('participation')
@@ -2365,8 +2365,8 @@ async function showReportModal(interaction, event) {
           .setFileTypes('image')
       ),
     new LabelBuilder()
-      .setLabel('РЎРєСЂРёРЅС€РѕС‚ СѓСЃРїРµС€РЅРѕРіРѕ СѓС‡Р°СЃС‚РёСЏ')
-      .setDescription('РќРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ: РµСЃР»Рё СѓС‡Р°СЃС‚РёРµ Р±С‹Р»Рѕ РЅРµСѓСЃРїРµС€РЅС‹Рј')
+      .setLabel('Скриншот успешного участия')
+      .setDescription('Необязательно: если участие было неуспешным')
       .setFileUploadComponent(
         new FileUploadBuilder()
           .setCustomId('success')
@@ -2381,11 +2381,11 @@ async function showReportModal(interaction, event) {
 }
 
 async function downloadUploadedFile(attachment, name) {
-  if (!attachment?.url) throw new Error('Р¤Р°Р№Р» РЅРµ РЅР°Р№РґРµРЅ.')
+  if (!attachment?.url) throw new Error('Файл не найден.')
   const response = await fetch(attachment.url)
-  if (!response.ok) throw new Error(`РќРµ СѓРґР°Р»РѕСЃСЊ СЃРєР°С‡Р°С‚СЊ С„Р°Р№Р» (${response.status}).`)
+  if (!response.ok) throw new Error(`Не удалось скачать файл (${response.status}).`)
   const buffer = Buffer.from(await response.arrayBuffer())
-  if (buffer.length > 24 * 1024 * 1024) throw new Error('Р¤Р°Р№Р» Р±РѕР»СЊС€Рµ 24 РњР‘.')
+  if (buffer.length > 24 * 1024 * 1024) throw new Error('Файл больше 24 МБ.')
   return new AttachmentBuilder(buffer, { name })
 }
 
@@ -2408,24 +2408,24 @@ async function sendReportToArchive(guild, report, files = []) {
   }
 
   const fields = [
-    { name: '1. РќР°РёРјРµРЅРѕРІР°РЅРёРµ СЃРѕР±С‹С‚РёСЏ', value: truncate(reportLabel(report), 1024) },
-    { name: '2. Р’СЂРµРјСЏ РїСЂРѕРІРµРґРµРЅРёСЏ', value: truncate(report.time, 1024) },
+    { name: '1. Наименование события', value: truncate(reportLabel(report), 1024) },
+    { name: '2. Время проведения', value: truncate(report.time, 1024) },
     {
-      name: '3. РЎРєСЂРёРЅС€РѕС‚ СѓС‡Р°СЃС‚РёСЏ',
-      value: report.participationUrl ? `[РћС‚РєСЂС‹С‚СЊ СЃРєСЂРёРЅС€РѕС‚](${report.participationUrl})` : 'РќРµ РїСЂРёР»РѕР¶РµРЅ'
+      name: '3. Скриншот участия',
+      value: report.participationUrl ? `[Открыть скриншот](${report.participationUrl})` : 'Не приложен'
     }
   ]
   if (report.successUrl) {
     fields.push({
-      name: '4. РЎРєСЂРёРЅС€РѕС‚ СѓСЃРїРµС€РЅРѕРіРѕ СѓС‡Р°СЃС‚РёСЏ',
-      value: `[РћС‚РєСЂС‹С‚СЊ СЃРєСЂРёРЅС€РѕС‚](${report.successUrl})`
+      name: '4. Скриншот успешного участия',
+      value: `[Открыть скриншот](${report.successUrl})`
     })
   }
 
   const embed = new EmbedBuilder()
     .setColor(0x2ecc71)
-    .setTitle('РћС‚С‡С‘С‚ Рѕ СЃРѕР±С‹С‚РёРё')
-    .setDescription(`<@${report.userId}> В· **${report.displayName}**`)
+    .setTitle('Отчёт о событии')
+    .setDescription(`<@${report.userId}> · **${report.displayName}**`)
     .addFields(fields)
     .setFooter({ text: `ID: ${report.id}` })
     .setTimestamp(new Date(report.createdAt))
@@ -2461,7 +2461,7 @@ async function handleReportSubmit(interaction) {
   const time = normalizeReportTime(interaction.fields.getTextInputValue('time'))
   if (!time) {
     return interaction.reply({
-      content: 'РЈРєР°Р¶РёС‚Рµ РІСЂРµРјСЏ РІ С„РѕСЂРјР°С‚Рµ Р§Р§:РњРњ, РЅР°РїСЂРёРјРµСЂ 21:30.',
+      content: 'Укажите время в формате ЧЧ:ММ, например 21:30.',
       ephemeral: true
     })
   }
@@ -2470,7 +2470,7 @@ async function handleReportSubmit(interaction) {
 
   if (!participationFile) {
     return interaction.reply({
-      content: 'РџСЂРёРєСЂРµРїРё СЃРєСЂРёРЅС€РѕС‚ СѓС‡Р°СЃС‚РёСЏ.',
+      content: 'Прикрепи скриншот участия.',
       ephemeral: true
     })
   }
@@ -2480,14 +2480,14 @@ async function handleReportSubmit(interaction) {
     (successFile && !String(successFile.contentType || '').startsWith('image/'))
   ) {
     return interaction.reply({
-      content: 'РњРѕР¶РЅРѕ РїСЂРёРєСЂРµРїР»СЏС‚СЊ С‚РѕР»СЊРєРѕ РёР·РѕР±СЂР°Р¶РµРЅРёСЏ.',
+      content: 'Можно прикреплять только изображения.',
       ephemeral: true
     })
   }
 
   await interaction.deferReply({ ephemeral: true })
   const guild = interaction.guild
-  if (!guild) return interaction.editReply({ content: 'РЎРµСЂРІРµСЂ РЅРµ РЅР°Р№РґРµРЅ.' })
+  if (!guild) return interaction.editReply({ content: 'Сервер не найден.' })
 
   const todayKey = moscowParts(new Date()).dateKey
   const eventKey = event?.key || key
@@ -2497,12 +2497,12 @@ async function handleReportSubmit(interaction) {
     return normalizeReportTime(report.time) === time
   })
   if (duplicate) {
-    log('info', 'report', `РћС‚РєР»РѕРЅС‘РЅ РґСѓР±Р»СЊ: ${eventKey} ${time} В· ${interaction.user.tag || interaction.user.username}`, {
+    log('info', 'report', `Отклонён дубль: ${eventKey} ${time} · ${interaction.user.tag || interaction.user.username}`, {
       guildId: guild.id,
       duplicateId: duplicate.id
     })
     return interaction.editReply({
-      content: 'РћС‚С‡РµС‚ Рѕ РґР°РЅРЅРѕРј СЃРѕР±С‹С‚РёРё СѓР¶Рµ РѕС‚РїСЂР°РІР»РµРЅ. Р–РґРµРј РѕС‚ С‚РµР±СЏ РЅРѕРІС‹С… РѕС‚С‡РµС‚РѕРІ!'
+      content: 'Отчет о данном событии уже отправлен. Ждем от тебя новых отчетов!'
     })
   }
 
@@ -2510,7 +2510,7 @@ async function handleReportSubmit(interaction) {
     id: crypto.randomUUID(),
     guildId: guild.id,
     eventKey: event?.key || key,
-    eventName: eventName || event?.name || 'РЎРѕР±С‹С‚РёРµ',
+    eventName: eventName || event?.name || 'Событие',
     time,
     participationUrl: participationFile.url,
     successUrl: successFile?.url || '',
@@ -2562,16 +2562,16 @@ async function handleReportSubmit(interaction) {
 
   if (!sent) {
     return interaction.editReply({
-      content: 'РћС‚С‡С‘С‚ СЃРѕС…СЂР°РЅС‘РЅ, РЅРѕ РѕС‚РїСЂР°РІРёС‚СЊ РµРіРѕ РІ В«РђСЂС…РёРІ РѕС‚С‡С‘С‚РѕРІВ» РЅРµ СѓРґР°Р»РѕСЃСЊ. РџСЂРѕРІРµСЂСЊ РґРѕСЃС‚СѓРї Р±РѕС‚Р° Рє РєР°РЅР°Р»Сѓ.'
+      content: 'Отчёт сохранён, но отправить его в «Архив отчётов» не удалось. Проверь доступ бота к каналу.'
     })
   }
 
-  return interaction.editReply({ content: 'РћС‚С‡С‘С‚ РѕС‚РїСЂР°РІР»РµРЅ РІ В«РђСЂС…РёРІ РѕС‚С‡С‘С‚РѕРІВ».' })
+  return interaction.editReply({ content: 'Отчёт отправлен в «Архив отчётов».' })
 }
 
 async function publishReportPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   try {
     const result = await ensureReportPanel(guild, true)
     if (result.ok) push()
@@ -2582,9 +2582,9 @@ async function publishReportPanel() {
 }
 
 async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text', title = '', color, roleIds = [] } = {}) {
-  if (!client?.isReady()) return { ok: false, error: 'Р‘РѕС‚ РЅРµ Р·Р°РїСѓС‰РµРЅ.' }
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
 
   let channel = null
   if (channelId) {
@@ -2592,20 +2592,20 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
       (await guild.channels.fetch(String(channelId)).catch(() => null))
   }
   if (!channel) {
-    channel = findTextChannel(guild, /РѕР±СЉСЏРІР»|РІР°Р¶РЅ|РЅРѕРІРѕСЃС‚|announce/i)
+    channel = findTextChannel(guild, /объявл|важн|новост|announce/i)
   }
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» РґР»СЏ РѕР±СЉСЏРІР»РµРЅРёР№ РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал для объявлений не найден.' }
   }
 
   const content = String(text || '').trim()
-  if (!content) return { ok: false, error: 'РўРµРєСЃС‚ РѕР±СЉСЏРІР»РµРЅРёСЏ РїСѓСЃС‚.' }
+  if (!content) return { ok: false, error: 'Текст объявления пуст.' }
   const embedMode = String(mode) === 'embed'
   if (!embedMode && content.length > 2000) {
-    return { ok: false, error: 'РЎР»РёС€РєРѕРј РґР»РёРЅРЅС‹Р№ С‚РµРєСЃС‚: РґР»СЏ РѕР±С‹С‡РЅРѕРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ Р»РёРјРёС‚ 2000 СЃРёРјРІРѕР»РѕРІ.' }
+    return { ok: false, error: 'Слишком длинный текст: для обычного сообщения лимит 2000 символов.' }
   }
   if (embedMode && content.length > 4000) {
-    return { ok: false, error: 'РЎР»РёС€РєРѕРј РґР»РёРЅРЅС‹Р№ С‚РµРєСЃС‚: РґР»СЏ РѕР±СЉСЏРІР»РµРЅРёСЏ Р»РёРјРёС‚ 4000 СЃРёРјРІРѕР»РѕРІ.' }
+    return { ok: false, error: 'Слишком длинный текст: для объявления лимит 4000 символов.' }
   }
 
   const mentionIds = (Array.isArray(roleIds) ? roleIds : [])
@@ -2615,10 +2615,10 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
   const mentionText = mentionIds.map(id => `<@&${id}>`).join(' ')
   const withMentions = mentionText ? `${content}\n\n${mentionText}` : content
   if (!embedMode && withMentions.length > 2000) {
-    return { ok: false, error: 'РЎР»РёС€РєРѕРј РґР»РёРЅРЅС‹Р№ С‚РµРєСЃС‚ СЃ СѓРїРѕРјРёРЅР°РЅРёСЏРјРё: Р»РёРјРёС‚ 2000 СЃРёРјРІРѕР»РѕРІ.' }
+    return { ok: false, error: 'Слишком длинный текст с упоминаниями: лимит 2000 символов.' }
   }
   if (embedMode && withMentions.length > 4000) {
-    return { ok: false, error: 'РЎР»РёС€РєРѕРј РґР»РёРЅРЅС‹Р№ С‚РµРєСЃС‚ СЃ СѓРїРѕРјРёРЅР°РЅРёСЏРјРё: Р»РёРјРёС‚ 4000 СЃРёРјРІРѕР»РѕРІ.' }
+    return { ok: false, error: 'Слишком длинный текст с упоминаниями: лимит 4000 символов.' }
   }
 
   const files = []
@@ -2660,7 +2660,7 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
   if (mentionIds.length) payload.allowedMentions = { parse: [], roles: mentionIds }
   const message = await channel.send(payload)
 
-  log('info', 'interaction', `РћС‚РїСЂР°РІР»РµРЅРѕ РѕР±СЉСЏРІР»РµРЅРёРµ РІ #${channel.name} (${content.slice(0, 60).replace(/\n/g, ' ')})`, {
+  log('info', 'interaction', `Отправлено объявление в #${channel.name} (${content.slice(0, 60).replace(/\n/g, ' ')})`, {
     channelId: channel.id,
     messageId: message.id,
     images: files.length,
@@ -2673,9 +2673,9 @@ async function sendAnnouncement({ channelId, text, imageUrls = [], mode = 'text'
 }
 
 const DEFAULT_HIRE_FIELDS = [
-  { id: 'recruiterNick', role: 'recruiter', label: 'Р’Р°С€ РёРіСЂРѕРІРѕР№ РЅРёРє', type: 'text', required: true, max: 100 },
-  { id: 'hireeNick', role: 'hiree', label: 'РРіСЂРѕРІРѕР№ РЅРёРє РєРѕРіРѕ РїСЂРёРЅСЏР»Рё', type: 'text', required: true, max: 100 },
-  { id: 'screenshot', role: 'file', label: 'РЎРєСЂРёРЅС€РѕС‚', type: 'file', required: true }
+  { id: 'recruiterNick', role: 'recruiter', label: 'Ваш игровой ник', type: 'text', required: true, max: 100 },
+  { id: 'hireeNick', role: 'hiree', label: 'Игровой ник кого приняли', type: 'text', required: true, max: 100 },
+  { id: 'screenshot', role: 'file', label: 'Скриншот', type: 'file', required: true }
 ]
 
 function normalizeHireFields(input) {
@@ -2714,14 +2714,14 @@ function getHireConfig() {
 
 async function saveHireConfig(input) {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const fields = normalizeHireFields(input?.fields)
   const channelId = String(input?.channelId || '')
   if (channelId) {
     const channel =
       guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null))
     if (!channel || !channel.isTextBased?.()) {
-      return { ok: false, error: 'Р’С‹Р±СЂР°РЅРЅС‹Р№ РєР°РЅР°Р» РЅРµ РЅР°Р№РґРµРЅ РёР»Рё РЅРµ СЏРІР»СЏРµС‚СЃСЏ С‚РµРєСЃС‚РѕРІС‹Рј.' }
+      return { ok: false, error: 'Выбранный канал не найден или не является текстовым.' }
     }
   }
   hires.setMeta({ fields, panelChannelId: channelId })
@@ -2734,29 +2734,29 @@ function findHireAuditChannel(guild) {
     const channel = guild.channels.cache.get(config.channelId)
     if (channel) return channel
   }
-  return findTextChannel(guild, /РєР°РґСЂРѕРІ[^Р°-СЏС‘]*Р°СѓРґРёС‚|Р°СѓРґРёС‚[^Р°-СЏС‘]*РєР°РґСЂРѕРІ/i) || findTextChannel(guild, /Р°СѓРґРёС‚/i)
+  return findTextChannel(guild, /кадров[^а-яё]*аудит|аудит[^а-яё]*кадров/i) || findTextChannel(guild, /аудит/i)
 }
 
 function hirePanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x2ecc71)
-    .setTitle('рџ§ѕ РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚')
+    .setTitle('🧾 Кадровый аудит')
     .setDescription(
-      'РќР°Р¶РјРёС‚Рµ РєРЅРѕРїРєСѓ РЅРёР¶Рµ, С‡С‚РѕР±С‹ РѕСЃС‚Р°РІРёС‚СЊ РѕС‚С‡С‘С‚ Рѕ РїСЂРёС‘РјРµ.\n\nР’Р°С€ Discord РѕРїСЂРµРґРµР»РёС‚СЃСЏ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё.'
+      'Нажмите кнопку ниже, чтобы оставить отчёт о приёме.\n\nВаш Discord определится автоматически.'
     )
-    .setFooter({ text: 'FoxBot вЂў РєР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚' })
+    .setFooter({ text: 'FoxBot • кадровый аудит' })
 }
 
 function hirePanelRow() {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('hire:open').setLabel('РћСЃС‚Р°РІРёС‚СЊ РѕС‚С‡С‘С‚').setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId('hire:open').setLabel('Оставить отчёт').setStyle(ButtonStyle.Primary)
   )
 }
 
 async function ensureHirePanel(guild, force = false) {
   const channel = findHireAuditChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«РєР°РґСЂРѕРІС‹Р№-Р°СѓРґРёС‚В» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «кадровый-аудит» не найден.' }
   }
   const meta = hires.getMeta()
   const panel = meta.panel
@@ -2776,7 +2776,7 @@ async function ensureHirePanel(guild, force = false) {
 
 async function publishHirePanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   try {
     const result = await ensureHirePanel(guild, true)
     if (result.ok) push()
@@ -2788,7 +2788,7 @@ async function publishHirePanel() {
 
 async function showHireModal(interaction) {
   const config = getHireConfig()
-  const modal = new ModalBuilder().setCustomId('hire:modal').setTitle('РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚')
+  const modal = new ModalBuilder().setCustomId('hire:modal').setTitle('Кадровый аудит')
   let texts = 0
   let files = 0
   for (const field of config.fields) {
@@ -2798,7 +2798,7 @@ async function showHireModal(interaction) {
       modal.addComponents(
         new LabelBuilder()
           .setLabel(field.label.slice(0, 45))
-          .setDescription('РџРµСЂРµС‚Р°С‰РёС‚Рµ РёР·РѕР±СЂР°Р¶РµРЅРёРµ РІ СЌС‚Рѕ РїРѕР»Рµ')
+          .setDescription('Перетащите изображение в это поле')
           .setFileUploadComponent(
             new FileUploadBuilder()
               .setCustomId(field.id)
@@ -2870,7 +2870,7 @@ async function handleHireSubmit(interaction) {
       ''
   }
   if (!hireeNick) {
-    return interaction.reply({ content: 'РЈРєР°Р¶РёС‚Рµ РёРіСЂРѕРІРѕР№ РЅРёРє РїСЂРёРЅСЏС‚РѕРіРѕ РёРіСЂРѕРєР°.', ephemeral: true })
+    return interaction.reply({ content: 'Укажите игровой ник принятого игрока.', ephemeral: true })
   }
 
   const result = await submitHire({
@@ -2882,9 +2882,9 @@ async function handleHireSubmit(interaction) {
   })
 
   if (!result.ok) {
-    return interaction.reply({ content: result.error || 'РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕС…СЂР°РЅРёС‚СЊ РѕС‚С‡С‘С‚.', ephemeral: true })
+    return interaction.reply({ content: result.error || 'Не удалось сохранить отчёт.', ephemeral: true })
   }
-  return interaction.reply({ content: 'вњ… РћС‚С‡С‘С‚ РїСЂРёРЅСЏС‚ Рё РѕС‚РїСЂР°РІР»РµРЅ РІ В«Р»РѕРі-РїСЂРёРЅСЏС‚С‹С…В».', ephemeral: true })
+  return interaction.reply({ content: '✅ Отчёт принят и отправлен в «лог-принятых».', ephemeral: true })
 }
 
 function normalizeRoleName(value) {
@@ -2917,8 +2917,8 @@ function findDepartmentChannel(guild) {
     if (channel) return channel
   }
   return (
-    findTextChannel(guild, /РІС‹Р±РѕСЂ[^Р°-СЏС‘]*РѕС‚РґРµР»|РѕС‚РґРµР»[^Р°-СЏС‘]*РІС‹Р±РѕСЂ/i) ||
-    findTextChannel(guild, /РѕС‚РґРµР»/i)
+    findTextChannel(guild, /выбор[^а-яё]*отдел|отдел[^а-яё]*выбор/i) ||
+    findTextChannel(guild, /отдел/i)
   )
 }
 
@@ -2929,7 +2929,7 @@ function findThreadsChannel(guild, fallback) {
     if (channel) return channel
   }
   return (
-    findTextChannel(guild, /Р·Р°СЏРІРє|Р»РѕРі[^Р°-СЏС‘]*Р·Р°СЏРІ|РїСЂРё[РµС‘]Рј[^Р°-СЏС‘]*Р·Р°СЏРІ/i) ||
+    findTextChannel(guild, /заявк|лог[^а-яё]*заяв|при[её]м[^а-яё]*заяв/i) ||
     fallback
   )
 }
@@ -2945,9 +2945,9 @@ async function removeThreadSystemMessage(channel) {
 function departmentPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x5865f2)
-    .setTitle('Р’С‹Р±РѕСЂ РѕС‚РґРµР»Р°')
-    .setDescription('Р’С‹Р±РµСЂРёС‚Рµ РѕС‚РґРµР» РєРЅРѕРїРєРѕР№ РЅРёР¶Рµ вЂ” РѕС‚РєСЂРѕРµС‚СЃСЏ С„РѕСЂРјР° Р·Р°СЏРІРєРё.')
-    .setFooter({ text: 'FoxBot вЂў РІС‹Р±РѕСЂ РѕС‚РґРµР»Р°' })
+    .setTitle('Выбор отдела')
+    .setDescription('Выберите отдел кнопкой ниже — откроется форма заявки.')
+    .setFooter({ text: 'FoxBot • выбор отдела' })
 }
 
 function departmentPanelRow() {
@@ -2967,7 +2967,7 @@ function departmentPanelRow() {
 async function ensureDepartmentPanel(guild, force = false) {
   const channel = findDepartmentChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«РІС‹Р±РѕСЂ-РѕС‚РґРµР»Р°В» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «выбор-отдела» не найден.' }
   }
   const config = departments.get()
   if (config.panel?.messageId && config.panel.channelId === channel.id) {
@@ -2989,7 +2989,7 @@ async function ensureDepartmentPanel(guild, force = false) {
 
 async function publishDepartmentPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   try {
     const result = await ensureDepartmentPanel(guild, true)
     if (result.ok) push()
@@ -3005,14 +3005,14 @@ function getDepartmentConfig() {
 
 async function saveDepartmentConfig(input = {}) {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channelId = String(input?.channelId || '')
   const threadsChannelId = String(input?.threadsChannelId || '')
-  for (const [label, id] of [['РїР°РЅРµР»Рё', channelId], ['РІРµС‚РѕРє', threadsChannelId]]) {
+  for (const [label, id] of [['панели', channelId], ['веток', threadsChannelId]]) {
     if (!id) continue
     const channel = guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null))
     if (!channel || !channel.isTextBased?.()) {
-      return { ok: false, error: `РљР°РЅР°Р» ${label} РЅРµ РЅР°Р№РґРµРЅ РёР»Рё РЅРµ СЏРІР»СЏРµС‚СЃСЏ С‚РµРєСЃС‚РѕРІС‹Рј.` }
+      return { ok: false, error: `Канал ${label} не найден или не является текстовым.` }
     }
   }
   const saved = departments.save({ channelId, threadsChannelId, departments: input?.departments, groups: input?.groups })
@@ -3022,11 +3022,11 @@ async function saveDepartmentConfig(input = {}) {
 async function showDepartmentModal(interaction, key) {
   const dept = departments.get().departments.find(item => item.key === key)
   if (!dept) {
-    return interaction.reply({ content: 'РћС‚РґРµР» РЅРµ РЅР°Р№РґРµРЅ. РћР±РЅРѕРІРёС‚Рµ РїР°РЅРµР»СЊ.', ephemeral: true })
+    return interaction.reply({ content: 'Отдел не найден. Обновите панель.', ephemeral: true })
   }
   const modal = new ModalBuilder()
     .setCustomId(`dept:modal:${dept.key}`)
-    .setTitle(`Р—Р°СЏРІРєР° В· ${dept.title}`.slice(0, 45))
+    .setTitle(`Заявка · ${dept.title}`.slice(0, 45))
   for (const field of dept.fields.slice(0, 5)) {
     modal.addComponents(
       new LabelBuilder()
@@ -3047,19 +3047,19 @@ async function handleDepartmentSubmit(interaction) {
   const key = String(interaction.customId || '').split(':')[2] || ''
   const dept = departments.get().departments.find(item => item.key === key)
   if (!dept) {
-    return interaction.reply({ content: 'РћС‚РґРµР» РЅРµ РЅР°Р№РґРµРЅ.', ephemeral: true })
+    return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
   }
   const guild = interaction.guild
   const channel = findDepartmentChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return interaction.reply({ content: 'РљР°РЅР°Р» В«РІС‹Р±РѕСЂ-РѕС‚РґРµР»Р°В» РЅРµ РЅР°Р№РґРµРЅ.', ephemeral: true })
+    return interaction.reply({ content: 'Канал «выбор-отдела» не найден.', ephemeral: true })
   }
   const threadsChannel = findThreadsChannel(guild, channel)
 
   const user = interaction.user
   const embed = new EmbedBuilder()
     .setColor(0x5865f2)
-    .setTitle(`Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» ${dept.title}`)
+    .setTitle(`Заявка в отдел ${dept.title}`)
     .setAuthor({ name: user.tag || user.username, iconURL: user.displayAvatarURL?.({ size: 128 }) })
     .setTimestamp()
 
@@ -3086,11 +3086,11 @@ async function handleDepartmentSubmit(interaction) {
   let thread = null
   try {
     thread = await threadsChannel.threads.create({
-      name: `Р—Р°СЏРІРєР° В· ${dept.title} В· ${user.username}`.slice(0, 100),
+      name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
       autoArchiveDuration: 1440,
       type: ChannelType.PrivateThread,
       invitable: false,
-      reason: 'Р—Р°СЏРІРєР° РІ РѕС‚РґРµР»'
+      reason: 'Заявка в отдел'
     })
     await thread.members.add(interaction.user.id).catch(() => {})
     if (guild.ownerId && guild.ownerId !== interaction.user.id) {
@@ -3108,10 +3108,10 @@ async function handleDepartmentSubmit(interaction) {
   } catch {
     try {
       thread = await threadsChannel.threads.create({
-        name: `Р—Р°СЏРІРєР° В· ${dept.title} В· ${user.username}`.slice(0, 100),
+        name: `Заявка · ${dept.title} · ${user.username}`.slice(0, 100),
         autoArchiveDuration: 1440,
         type: ChannelType.PublicThread,
-        reason: 'Р—Р°СЏРІРєР° РІ РѕС‚РґРµР»'
+        reason: 'Заявка в отдел'
       })
       await removeThreadSystemMessage(threadsChannel)
     } catch {
@@ -3128,11 +3128,11 @@ async function handleDepartmentSubmit(interaction) {
   const decisionRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`dept:accept:${dept.key}:${user.id}`)
-      .setLabel('РџСЂРёРЅСЏС‚СЊ')
+      .setLabel('Принять')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`dept:reject:${dept.key}:${user.id}`)
-      .setLabel('РћС‚РєР°Р·Р°С‚СЊ')
+      .setLabel('Отказать')
       .setStyle(ButtonStyle.Danger)
   )
   if (thread) {
@@ -3141,7 +3141,7 @@ async function handleDepartmentSubmit(interaction) {
     await target.send(payload)
   }
 
-  log('info', 'application', `Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» ${dept.title} РѕС‚ ${user.tag || user.username}`, {
+  log('info', 'application', `Заявка в отдел ${dept.title} от ${user.tag || user.username}`, {
     guildId: guild.id,
     department: dept.key,
     threadId: thread?.id,
@@ -3152,7 +3152,7 @@ async function handleDepartmentSubmit(interaction) {
   push()
 
   return interaction.reply({
-    content: thread ? `вњ… Р—Р°СЏРІРєР° РѕС‚РїСЂР°РІР»РµРЅР°: <#${thread.id}>` : 'вњ… Р—Р°СЏРІРєР° РѕС‚РїСЂР°РІР»РµРЅР° РІ РєР°РЅР°Р» РѕС‚РґРµР»Р°.',
+    content: thread ? `✅ Заявка отправлена: <#${thread.id}>` : '✅ Заявка отправлена в канал отдела.',
     ephemeral: true
   })
 }
@@ -3184,9 +3184,9 @@ async function startDepartmentAccept(interaction) {
   const [, , key = '', applicantId = ''] = String(interaction.customId).split(':')
   const guild = interaction.guild
   const dept = departments.get().departments.find(item => item.key === key)
-  if (!guild || !dept) return interaction.reply({ content: 'РћС‚РґРµР» РЅРµ РЅР°Р№РґРµРЅ.', ephemeral: true })
+  if (!guild || !dept) return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
   if (!canManageDepartment(interaction, dept)) {
-    return interaction.reply({ content: 'РќРµС‚ РїСЂР°РІ РґР»СЏ РѕР±СЂР°Р±РѕС‚РєРё Р·Р°СЏРІРєРё РІ СЌС‚РѕС‚ РѕС‚РґРµР».', ephemeral: true })
+    return interaction.reply({ content: 'Нет прав для обработки заявки в этот отдел.', ephemeral: true })
   }
 
   const options = departmentRoleOptions(guild, dept).slice(0, 25)
@@ -3196,13 +3196,13 @@ async function startDepartmentAccept(interaction) {
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`dept:roles:${key}:${applicantId}`)
-    .setPlaceholder('Р’С‹Р±РµСЂРёС‚Рµ СЂРѕР»Рё РѕС‚РґРµР»Р°')
+    .setPlaceholder('Выберите роли отдела')
     .setMinValues(1)
     .setMaxValues(Math.min(25, options.length))
     .addOptions(options.map(role => ({ label: role.name.slice(0, 100), value: role.id })))
 
   return interaction.reply({
-    content: `Р’С‹Р±РµСЂРёС‚Рµ СЂРѕР»Рё, РєРѕС‚РѕСЂС‹Рµ РІС‹РґР°С‚СЊ РєР°РЅРґРёРґР°С‚Сѓ (<@${applicantId}>):`,
+    content: `Выберите роли, которые выдать кандидату (<@${applicantId}>):`,
     components: [new ActionRowBuilder().addComponents(menu)],
     ephemeral: true
   })
@@ -3215,15 +3215,15 @@ async function applyDepartmentRoles(interaction, key, applicantId, selected, dir
   const fail = content =>
     direct ? interaction.editReply({ content }) : interaction.reply({ content, ephemeral: true })
   if (!guild || !dept) {
-    return fail('РћС‚РґРµР» РЅРµ РЅР°Р№РґРµРЅ.')
+    return fail('Отдел не найден.')
   }
   if (!canManageDepartment(interaction, dept)) {
-    return fail('РќРµС‚ РїСЂР°РІ РґР»СЏ РІС‹РґР°С‡Рё СЂРѕР»РµР№.')
+    return fail('Нет прав для выдачи ролей.')
   }
 
   const member = await guild.members.fetch(String(applicantId)).catch(() => null)
   if (!member) {
-    return fail('РљР°РЅРґРёРґР°С‚ Р±РѕР»СЊС€Рµ РЅРµ РЅР° СЃРµСЂРІРµСЂРµ.')
+    return fail('Кандидат больше не на сервере.')
   }
 
   const me = guild.members.me
@@ -3234,24 +3234,24 @@ async function applyDepartmentRoles(interaction, key, applicantId, selected, dir
   )
 
   try {
-    if (all.length) await member.roles.add(all, 'Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» РїСЂРёРЅСЏС‚Р°')
+    if (all.length) await member.roles.add(all, 'Заявка в отдел принята')
   } catch (error) {
-    return fail(`РќРµ СѓРґР°Р»РѕСЃСЊ РІС‹РґР°С‚СЊ СЂРѕР»Рё: ${friendly(error?.message || error)}`)
+    return fail(`Не удалось выдать роли: ${friendly(error?.message || error)}`)
   }
 
-  log('info', 'application', `Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» ${dept.title} РїСЂРёРЅСЏС‚Р°: ${member.user?.tag || member.id}`, {
+  log('info', 'application', `Заявка в отдел ${dept.title} принята: ${member.user?.tag || member.id}`, {
     guildId: guild.id,
     department: dept.key,
     roles: all.map(role => role.name)
   })
   push()
 
-  const content = `вњ… Р—Р°СЏРІРєР° РїСЂРёРЅСЏС‚Р°. Р’С‹РґР°РЅС‹ СЂРѕР»Рё: ${all.map(role => role.name).join(', ') || 'РЅРµС‚'}. Р’РµС‚РєР° СѓРґР°Р»СЏРµС‚СЃСЏвЂ¦`
+  const content = `✅ Заявка принята. Выданы роли: ${all.map(role => role.name).join(', ') || 'нет'}. Ветка удаляется…`
   if (direct) await interaction.editReply({ content, components: [] })
   else await interaction.update({ content, components: [] })
 
   setTimeout(() => {
-    interaction.channel?.delete('Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» РїСЂРёРЅСЏС‚Р°').catch(() => {})
+    interaction.channel?.delete('Заявка в отдел принята').catch(() => {})
   }, 2500)
 }
 
@@ -3259,14 +3259,14 @@ async function rejectDepartment(interaction) {
   const [, , key = ''] = String(interaction.customId).split(':')
   const guild = interaction.guild
   const dept = departments.get().departments.find(item => item.key === key)
-  if (!guild || !dept) return interaction.reply({ content: 'РћС‚РґРµР» РЅРµ РЅР°Р№РґРµРЅ.', ephemeral: true })
+  if (!guild || !dept) return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
   if (!canManageDepartment(interaction, dept)) {
-    return interaction.reply({ content: 'РќРµС‚ РїСЂР°РІ РґР»СЏ РѕР±СЂР°Р±РѕС‚РєРё Р·Р°СЏРІРєРё РІ СЌС‚РѕС‚ РѕС‚РґРµР».', ephemeral: true })
+    return interaction.reply({ content: 'Нет прав для обработки заявки в этот отдел.', ephemeral: true })
   }
-  log('info', 'application', `Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» ${dept.title} РѕС‚РєР»РѕРЅРµРЅР°`, { guildId: guild.id, department: dept.key })
-  await interaction.reply({ content: 'Р—Р°СЏРІРєР° РѕС‚РєР»РѕРЅРµРЅР°. Р’РµС‚РєР° СѓРґР°Р»СЏРµС‚СЃСЏвЂ¦', ephemeral: true })
+  log('info', 'application', `Заявка в отдел ${dept.title} отклонена`, { guildId: guild.id, department: dept.key })
+  await interaction.reply({ content: 'Заявка отклонена. Ветка удаляется…', ephemeral: true })
   setTimeout(() => {
-    interaction.channel?.delete('Р—Р°СЏРІРєР° РІ РѕС‚РґРµР» РѕС‚РєР»РѕРЅРµРЅР°').catch(() => {})
+    interaction.channel?.delete('Заявка в отдел отклонена').catch(() => {})
   }, 2500)
 }
 
@@ -3290,22 +3290,22 @@ function findPromotionChannel(guild) {
     const channel = guild.channels.cache.get(channelId)
     if (channel) return channel
   }
-  return findTextChannel(guild, /РїРѕРІС‹С€РµРЅРё/i) || findTextChannel(guild, /РєР°СЂСЊРµСЂ|СЂРѕСЃС‚/i)
+  return findTextChannel(guild, /повышени/i) || findTextChannel(guild, /карьер|рост/i)
 }
 
 function promotionPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x2ecc71)
-    .setTitle('РџРѕРІС‹С€РµРЅРёРµ')
-    .setDescription('РќР°Р¶РјРёС‚Рµ РєРЅРѕРїРєСѓ РЅРёР¶Рµ, С‡С‚РѕР±С‹ РѕСЃС‚Р°РІРёС‚СЊ Р·Р°СЏРІРєСѓ РЅР° РїРѕРІС‹С€РµРЅРёРµ.')
-    .setFooter({ text: 'FoxBot вЂў РїРѕРІС‹С€РµРЅРёРµ' })
+    .setTitle('Повышение')
+    .setDescription('Нажмите кнопку ниже, чтобы оставить заявку на повышение.')
+    .setFooter({ text: 'FoxBot • повышение' })
 }
 
 function promotionPanelRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('promo:open')
-      .setLabel('РћСЃС‚Р°РІРёС‚СЊ РЅР° РїРѕРІС‹С€РµРЅРёРµ')
+      .setLabel('Оставить на повышение')
       .setStyle(ButtonStyle.Primary)
   )
 }
@@ -3313,7 +3313,7 @@ function promotionPanelRow() {
 async function ensurePromotionPanel(guild, force = false) {
   const channel = findPromotionChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«РѕС‚РїСЂР°РІРёС‚СЊ-РЅР°-РїРѕРІС‹С€РµРЅРёРµВ» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «отправить-на-повышение» не найден.' }
   }
   const panel = promotions.getPanel()
   if (panel && panel.messageId && panel.channelId === channel.id) {
@@ -3335,7 +3335,7 @@ async function ensurePromotionPanel(guild, force = false) {
 
 async function publishPromotionPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   try {
     const result = await ensurePromotionPanel(guild, true)
     if (result.ok) push()
@@ -3346,23 +3346,23 @@ async function publishPromotionPanel() {
 }
 
 async function showPromotionModal(interaction) {
-  const modal = new ModalBuilder().setCustomId('promo:modal').setTitle('Р—Р°СЏРІРєР° РЅР° РїРѕРІС‹С€РµРЅРёРµ')
+  const modal = new ModalBuilder().setCustomId('promo:modal').setTitle('Заявка на повышение')
   modal.addComponents(
-    new LabelBuilder().setLabel('Р’Р°С€ РёРіСЂРѕРІРѕР№ РЅРёРєРЅРµР№Рј').setTextInputComponent(
+    new LabelBuilder().setLabel('Ваш игровой никнейм').setTextInputComponent(
       new TextInputBuilder()
         .setCustomId('nick')
         .setStyle(TextInputStyle.Short)
         .setRequired(true)
         .setMaxLength(100)
     ),
-    new LabelBuilder().setLabel('РќР° РєР°РєРѕР№ РґРѕР»Р¶РЅРѕСЃС‚Рё РЅР°С…РѕРґРёС‚РµСЃСЊ').setTextInputComponent(
+    new LabelBuilder().setLabel('На какой должности находитесь').setTextInputComponent(
       new TextInputBuilder()
         .setCustomId('position')
         .setStyle(TextInputStyle.Short)
         .setRequired(true)
         .setMaxLength(100)
     ),
-    new LabelBuilder().setLabel('РЎРєРѕР»СЊРєРѕ РґРЅРµР№ РЅР° РґРѕР»Р¶РЅРѕСЃС‚Рё').setTextInputComponent(
+    new LabelBuilder().setLabel('Сколько дней на должности').setTextInputComponent(
       new TextInputBuilder()
         .setCustomId('days')
         .setStyle(TextInputStyle.Short)
@@ -3370,8 +3370,8 @@ async function showPromotionModal(interaction) {
         .setMaxLength(40)
     ),
     new LabelBuilder()
-      .setLabel('РЎРєСЂРёРЅС€РѕС‚ Р°РєС‚РёРІРЅРѕСЃС‚Рё (Р·РІС‘Р·РґС‹)')
-      .setDescription('РџРµСЂРµС‚Р°С‰РёС‚Рµ РёР·РѕР±СЂР°Р¶РµРЅРёРµ РІ СЌС‚Рѕ РїРѕР»Рµ')
+      .setLabel('Скриншот активности (звёзды)')
+      .setDescription('Перетащите изображение в это поле')
       .setFileUploadComponent(
         new FileUploadBuilder()
           .setCustomId('screenshot')
@@ -3388,7 +3388,7 @@ async function handlePromotionSubmit(interaction) {
   const guild = interaction.guild
   const channel = findPromotionChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return interaction.reply({ content: 'РљР°РЅР°Р» В«РѕС‚РїСЂР°РІРёС‚СЊ-РЅР°-РїРѕРІС‹С€РµРЅРёРµВ» РЅРµ РЅР°Р№РґРµРЅ.', ephemeral: true })
+    return interaction.reply({ content: 'Канал «отправить-на-повышение» не найден.', ephemeral: true })
   }
 
   const nick = interaction.fields.getTextInputValue('nick').trim()
@@ -3422,7 +3422,7 @@ async function handlePromotionSubmit(interaction) {
     channelId: channel.id
   })
 
-  log('info', 'application', `Р—Р°СЏРІРєР° РЅР° РїРѕРІС‹С€РµРЅРёРµ РѕС‚ ${interaction.user.tag || interaction.user.username}`, {
+  log('info', 'application', `Заявка на повышение от ${interaction.user.tag || interaction.user.username}`, {
     guildId: guild.id,
     position,
     days,
@@ -3430,7 +3430,7 @@ async function handlePromotionSubmit(interaction) {
   })
   push()
 
-  return interaction.reply({ content: 'вњ… Р—Р°СЏРІРєР° РЅР° РїРѕРІС‹С€РµРЅРёРµ РѕС‚РїСЂР°РІР»РµРЅР°.', ephemeral: true })
+  return interaction.reply({ content: '✅ Заявка на повышение отправлена.', ephemeral: true })
 }
 
 function getPromotions() {
@@ -3485,7 +3485,7 @@ function getPromotions() {
 function getPromotionScreenshot(id) {
   try {
     const data = promotions.getScreenshot(id)
-    if (!data) return { ok: false, error: 'РЎРєСЂРёРЅС€РѕС‚ РЅРµ РЅР°Р№РґРµРЅ.' }
+    if (!data) return { ok: false, error: 'Скриншот не найден.' }
     return { ok: true, dataUrl: `data:image/png;base64,${data}` }
   } catch (error) {
     return { ok: false, error: friendly(error?.message || error) }
@@ -3494,12 +3494,12 @@ function getPromotionScreenshot(id) {
 
 function decidePromotion(id, decision) {
   if (decision !== 'approved' && decision !== 'rejected') {
-    return { ok: false, error: 'РќРµРёР·РІРµСЃС‚РЅРѕРµ СЂРµС€РµРЅРёРµ.' }
+    return { ok: false, error: 'Неизвестное решение.' }
   }
   try {
     const entry = promotions.setStatus(String(id), decision)
-    if (!entry) return { ok: false, error: 'Р—Р°СЏРІРєР° РЅРµ РЅР°Р№РґРµРЅР°.' }
-    log('info', 'application', `${decision === 'approved' ? 'РћРґРѕР±СЂРµРЅР°' : 'РћС‚РєР»РѕРЅРµРЅР°'} Р·Р°СЏРІРєР° РЅР° РїРѕРІС‹С€РµРЅРёРµ: ${entry.nick || entry.username}`, {
+    if (!entry) return { ok: false, error: 'Заявка не найдена.' }
+    log('info', 'application', `${decision === 'approved' ? 'Одобрена' : 'Отклонена'} заявка на повышение: ${entry.nick || entry.username}`, {
       guildId: entry.guildId,
       id: entry.id,
       status: decision
@@ -3537,7 +3537,7 @@ function clearAntiLeakWarnings() {
 function normalizeChannelName(value) {
   return String(value || '')
     .toLowerCase()
-    .replace(/[^a-zР°-СЏС‘0-9]/g, '')
+    .replace(/[^a-zа-яё0-9]/g, '')
 }
 
 function findMyStatsChannel(guild) {
@@ -3545,25 +3545,25 @@ function findMyStatsChannel(guild) {
   return [...guild.channels.cache.values()].find(channel => {
     if (!channel.isTextBased?.()) return false
     const name = normalizeChannelName(channel.name)
-    return name.includes('РјРѕСЏСЃС‚Р°С‚РёСЃС‚РёРєР°') || (name.includes('РјРѕСЏ') && name.includes('СЃС‚Р°С‚РёСЃС‚РёРєР°'))
+    return name.includes('моястатистика') || (name.includes('моя') && name.includes('статистика'))
   }) || null
 }
 
 function fmtDurationMsk(ms) {
   const value = Math.max(0, Number(ms) || 0)
-  if (value < 60_000) return value > 0 ? '< 1 РјРёРЅ' : '0 РјРёРЅ'
+  if (value < 60_000) return value > 0 ? '< 1 мин' : '0 мин'
   const totalMin = Math.round(value / 60_000)
   const hours = Math.floor(totalMin / 60)
   const minutes = totalMin % 60
-  if (hours <= 0) return `${minutes} РјРёРЅ`
-  if (minutes === 0) return `${hours} С‡`
-  return `${hours} С‡ ${minutes} РјРёРЅ`
+  if (hours <= 0) return `${minutes} мин`
+  if (minutes === 0) return `${hours} ч`
+  return `${hours} ч ${minutes} мин`
 }
 
 function fmtDateMsk(value) {
-  if (!value) return 'вЂ”'
+  if (!value) return '—'
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'вЂ”'
+  if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat('ru-RU', {
     timeZone: REPORT_TIME_ZONE,
     day: '2-digit',
@@ -3611,9 +3611,9 @@ function myStatsSnapshot(guild, member) {
 }
 
 const MYSTATS_PERIODS = [
-  ['week', 'РќРµРґРµР»СЏ'],
-  ['month', 'РњРµСЃСЏС†'],
-  ['all', 'Р’СЃС‘ РІСЂРµРјСЏ']
+  ['week', 'Неделя'],
+  ['month', 'Месяц'],
+  ['all', 'Всё время']
 ]
 
 function normalizeMyStatsPeriod(value) {
@@ -3621,33 +3621,33 @@ function normalizeMyStatsPeriod(value) {
 }
 
 function myStatsPeriodLabel(period) {
-  return MYSTATS_PERIODS.find(([id]) => id === period)?.[1] || 'РќРµРґРµР»СЏ'
+  return MYSTATS_PERIODS.find(([id]) => id === period)?.[1] || 'Неделя'
 }
 
 function buildMyStatsEmbed(guild, member, period = 'week') {
   const snapshot = myStatsSnapshot(guild, member)
-  const joinedAt = member.joinedAt ? fmtDateMsk(member.joinedAt) : 'вЂ”'
+  const joinedAt = member.joinedAt ? fmtDateMsk(member.joinedAt) : '—'
   const acceptedLine = snapshot.acceptedAt
-    ? `${fmtDateMsk(snapshot.acceptedAt)} В· РїРѕ Р¶СѓСЂРЅР°Р»Сѓ РїСЂРёС‘РјР°`
-    : `${joinedAt} В· РїСЂРёС‘РјР° РІ Р°СѓРґРёС‚Рµ РЅРµС‚, РґР°С‚Р° РІС…РѕРґР° РЅР° СЃРµСЂРІРµСЂ`
+    ? `${fmtDateMsk(snapshot.acceptedAt)} · по журналу приёма`
+    : `${joinedAt} · приёма в аудите нет, дата входа на сервер`
 
   return new EmbedBuilder()
     .setColor(0x35c26b)
     .setAuthor({
-      name: member.displayName || member.user?.username || 'РЈС‡Р°СЃС‚РЅРёРє',
+      name: member.displayName || member.user?.username || 'Участник',
       iconURL: member.user?.displayAvatarURL?.({ size: 128 })
     })
-    .setTitle('РњРѕСЏ СЃС‚Р°С‚РёСЃС‚РёРєР°')
+    .setTitle('Моя статистика')
     .setDescription(`**${myStatsPeriodLabel(period)}**`)
     .addFields(
-      { name: 'Р”Р°С‚Р° РїСЂРёРЅСЏС‚РёСЏ', value: acceptedLine },
-      { name: 'РћС‚С‡С‘С‚С‹', value: `**${snapshot.reportCounts[period] ?? 0}**`, inline: true },
-      { name: 'РџСЂРёРЅСЏР» Р»СЋРґРµР№', value: `**${snapshot.hireCounts[period] ?? 0}**`, inline: true },
-      { name: 'Р“РѕР»РѕСЃРѕРІРѕР№ С‡Р°С‚', value: `**${fmtDurationMsk(snapshot.voice[period])}**`, inline: true },
-      { name: 'РђРєС‚РёРІРЅРѕСЃС‚СЊ', value: truncate(activityLineFor(guild, member, period), 1024) }
+      { name: 'Дата принятия', value: acceptedLine },
+      { name: 'Отчёты', value: `**${snapshot.reportCounts[period] ?? 0}**`, inline: true },
+      { name: 'Принял людей', value: `**${snapshot.hireCounts[period] ?? 0}**`, inline: true },
+      { name: 'Голосовой чат', value: `**${fmtDurationMsk(snapshot.voice[period])}**`, inline: true },
+      { name: 'Активность', value: truncate(activityLineFor(guild, member, period), 1024) }
     )
     .setFooter({
-      text: `FoxBot вЂў ${myStatsPeriodLabel(period)} вЂў РґР°РЅРЅС‹Рµ РЅР° ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
+      text: `FoxBot • ${myStatsPeriodLabel(period)} • данные на ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
     })
 }
 
@@ -3664,9 +3664,9 @@ function myStatsRow(period) {
   row.addComponents(
     new ButtonBuilder()
       .setCustomId(`mystats:refresh:${period}`)
-      .setLabel('РћР±РЅРѕРІРёС‚СЊ')
+      .setLabel('Обновить')
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('рџ”„')
+      .setEmoji('🔄')
   )
   return row
 }
@@ -3674,7 +3674,7 @@ function myStatsRow(period) {
 async function showMyStats(interaction) {
   const member = interaction.member
   if (!member || !interaction.guild) {
-    return interaction.reply({ content: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ СѓС‡Р°СЃС‚РЅРёРєР°.', ephemeral: true })
+    return interaction.reply({ content: 'Не удалось определить участника.', ephemeral: true })
   }
   return interaction.reply({
     embeds: [buildMyStatsEmbed(interaction.guild, member, 'week')],
@@ -3696,27 +3696,27 @@ async function updateMyStats(interaction, period) {
 function myStatsPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0xff3052)
-    .setTitle('РњРѕСЏ СЃС‚Р°С‚РёСЃС‚РёРєР°')
+    .setTitle('Моя статистика')
     .setDescription(
-      'РќР°Р¶РјРёС‚Рµ РєРЅРѕРїРєСѓ РЅРёР¶Рµ вЂ” Р±РѕС‚ РїРѕРєР°Р¶РµС‚ Р»РёС‡РЅСѓСЋ РєР°СЂС‚РѕС‡РєСѓ: РґР°С‚Р° РїСЂРёРЅСЏС‚РёСЏ, РѕС‚С‡С‘С‚С‹, РїСЂРёРЅСЏС‚С‹Рµ Р»СЋРґРё Рё РІСЂРµРјСЏ РІ РіРѕР»РѕСЃРѕРІРѕРј С‡Р°С‚Рµ Р·Р° РЅРµРґРµР»СЋ, РјРµСЃСЏС† Рё РІСЃС‘ РІСЂРµРјСЏ.'
+      'Нажмите кнопку ниже — бот покажет личную карточку: дата принятия, отчёты, принятые люди и время в голосовом чате за неделю, месяц и всё время.'
     )
-    .setFooter({ text: 'FoxBot вЂў Р»РёС‡РЅР°СЏ СЃС‚Р°С‚РёСЃС‚РёРєР°' })
+    .setFooter({ text: 'FoxBot • личная статистика' })
 }
 
 function myStatsPanelRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('mystats:open')
-      .setLabel('РњРѕСЏ СЃС‚Р°С‚РёСЃС‚РёРєР°')
+      .setLabel('Моя статистика')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('рџ“Љ')
+      .setEmoji('📊')
   )
 }
 
 async function ensureMyStatsPanel(guild) {
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channel = findMyStatsChannel(guild)
-  if (!channel) return { ok: false, error: 'РљР°РЅР°Р» В«РјРѕСЏ-СЃС‚Р°С‚РёСЃС‚РёРєР°В» РЅРµ РЅР°Р№РґРµРЅ.' }
+  if (!channel) return { ok: false, error: 'Канал «моя-статистика» не найден.' }
   const payload = applyPanelDesign('mystats', { embeds: [myStatsPanelEmbed()], components: [myStatsPanelRow()] })
   const saved = mystats.getPanel()
 
@@ -3738,22 +3738,22 @@ async function ensureMyStatsPanel(guild) {
 
 async function publishMyStatsPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   return ensureMyStatsPanel(guild)
 }
 
 const MY_ACTIVITY_EVENTS = [
-  { key: 'bizwar_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р±РёР·РІР°СЂРµ' },
-  { key: 'raid_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ РЅР°Р»С‘С‚Рµ' },
-  { key: 'supply_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ РїРѕСЃС‚Р°РІРєРµ/РѕРіСЂР°Р±Р»РµРЅРёРё' },
-  { key: 'airdrop_war_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° AIRDROP' },
-  { key: 'kraz_war_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ РІРѕР№РЅРµ Р·Р° РљР РђР—' },
-  { key: 'fsin_capture_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р·Р°С…РІР°С‚Рµ Р¤РЎРРќР°' },
-  { key: 'razboy_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р Р°Р·Р±РѕСЏС…' },
-  { key: 'robbery_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р“СЂР°Р±РµР¶Р°С…' },
-  { key: 'city_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ Р“РѕСЂРѕРґР°С…' },
-  { key: 'capture_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ С‚РѕС‡РєР°С…' },
-  { key: 'enterprise_participation', label: 'РЈС‡Р°СЃС‚РёРµ РІ РїСЂРµРґРїСЂРёСЏС‚РёСЏС…' }
+  { key: 'bizwar_participation', label: 'Участие в бизваре' },
+  { key: 'raid_participation', label: 'Участие в налёте' },
+  { key: 'supply_participation', label: 'Участие в поставке/ограблении' },
+  { key: 'airdrop_war_participation', label: 'Участие в войне за AIRDROP' },
+  { key: 'kraz_war_participation', label: 'Участие в войне за КРАЗ' },
+  { key: 'fsin_capture_participation', label: 'Участие в захвате ФСИНа' },
+  { key: 'razboy_participation', label: 'Участие в Разбоях' },
+  { key: 'robbery_participation', label: 'Участие в Грабежах' },
+  { key: 'city_participation', label: 'Участие в Городах' },
+  { key: 'capture_participation', label: 'Участие в точках' },
+  { key: 'enterprise_participation', label: 'Участие в предприятиях' }
 ]
 
 function activityLineFor(guild, member, period) {
@@ -3763,7 +3763,7 @@ function activityLineFor(guild, member, period) {
     label: event.label,
     count: Number(bucket[event.key]) || 0
   })).filter(item => item.count > 0)
-  if (!parts.length) return 'РЅРµС‚'
+  if (!parts.length) return 'нет'
   return parts.map(item => `${item.label}: **${item.count}**`).join('\n')
 }
 
@@ -3772,34 +3772,34 @@ function findMyActivityChannel(guild) {
   return [...guild.channels.cache.values()].find(channel => {
     if (!channel.isTextBased?.()) return false
     const name = normalizeChannelName(channel.name)
-    return name.includes('РјРѕСЏР°РєС‚РёРІРЅРѕСЃС‚СЊ') || (name.includes('РјРѕСЏ') && name.includes('Р°РєС‚РёРІРЅРѕСЃС‚СЊ'))
+    return name.includes('мояактивность') || (name.includes('моя') && name.includes('активность'))
   }) || null
 }
 
 function activityPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0xf0b429)
-    .setTitle('РњРѕСЏ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
+    .setTitle('Моя активность')
     .setDescription(
-      'РЈС‡Р°СЃС‚РІСѓРµС‚Рµ РІ СЃРѕР±С‹С‚РёСЏС…? РќР°Р¶РјРёС‚Рµ РєРЅРѕРїРєСѓ, РІС‹Р±РµСЂРёС‚Рµ Р°РєС‚РёРІРЅРѕСЃС‚СЊ Рё РїСЂРёР»РѕР¶РёС‚Рµ СЃРєСЂРёРЅС€РѕС‚ вЂ” Р±РѕС‚ СЃРѕС…СЂР°РЅРёС‚ РµРіРѕ, Р° РєРѕР»РёС‡РµСЃС‚РІРѕ СѓС‡Р°СЃС‚РёР№ РїРѕСЏРІРёС‚СЃСЏ РІ В«РњРѕРµР№ СЃС‚Р°С‚РёСЃС‚РёРєРµВ».'
+      'Участвуете в событиях? Нажмите кнопку, выберите активность и приложите скриншот — бот сохранит его, а количество участий появится в «Моей статистике».'
     )
-    .setFooter({ text: 'FoxBot вЂў Р»РёС‡РЅР°СЏ Р°РєС‚РёРІРЅРѕСЃС‚СЊ' })
+    .setFooter({ text: 'FoxBot • личная активность' })
 }
 
 function activityPanelRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('activity:add')
-      .setLabel('Р”РѕР±Р°РІРёС‚СЊ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
+      .setLabel('Добавить активность')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('в­ђ')
+      .setEmoji('⭐')
   )
 }
 
 async function ensureActivityPanel(guild) {
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channel = findMyActivityChannel(guild)
-  if (!channel) return { ok: false, error: 'РљР°РЅР°Р» В«РјРѕСЏ-Р°РєС‚РёРІРЅРѕСЃС‚СЊВ» РЅРµ РЅР°Р№РґРµРЅ.' }
+  if (!channel) return { ok: false, error: 'Канал «моя-активность» не найден.' }
   const payload = applyPanelDesign('activity', { embeds: [activityPanelEmbed()], components: [activityPanelRow()] })
   const saved = activity.getPanel()
   try {
@@ -3820,17 +3820,17 @@ async function ensureActivityPanel(guild) {
 
 async function publishActivityPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   return ensureActivityPanel(guild)
 }
 
 async function showActivityPicker(interaction) {
   const menu = new StringSelectMenuBuilder()
     .setCustomId('activity:pick')
-    .setPlaceholder('Р’С‹Р±РµСЂРёС‚Рµ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
+    .setPlaceholder('Выберите активность')
     .addOptions(MY_ACTIVITY_EVENTS.map(event => ({ label: event.label.slice(0, 100), value: event.key })))
   return interaction.reply({
-    content: 'Р§С‚Рѕ РґРѕР±Р°РІР»СЏРµРј?',
+    content: 'Что добавляем?',
     components: [new ActionRowBuilder().addComponents(menu)],
     ephemeral: true
   })
@@ -3838,11 +3838,11 @@ async function showActivityPicker(interaction) {
 
 async function showActivityModal(interaction, key) {
   const event = MY_ACTIVITY_EVENTS.find(item => item.key === String(key)) || MY_ACTIVITY_EVENTS[0]
-  const modal = new ModalBuilder().setCustomId(`activity:modal:${event.key}`).setTitle('Р”РѕР±Р°РІРёС‚СЊ Р°РєС‚РёРІРЅРѕСЃС‚СЊ')
+  const modal = new ModalBuilder().setCustomId(`activity:modal:${event.key}`).setTitle('Добавить активность')
   modal.addComponents(
     new LabelBuilder()
-      .setLabel('РЎРєСЂРёРЅС€РѕС‚')
-      .setDescription(`РђРєС‚РёРІРЅРѕСЃС‚СЊ: ${event.label}`)
+      .setLabel('Скриншот')
+      .setDescription(`Активность: ${event.label}`)
       .setFileUploadComponent(
         new FileUploadBuilder()
           .setCustomId('screenshot')
@@ -3858,12 +3858,12 @@ async function showActivityModal(interaction, key) {
 async function handleActivitySubmit(interaction) {
   const key = String(interaction.customId).split(':')[2]
   const event = MY_ACTIVITY_EVENTS.find(item => item.key === key)
-  if (!event) return interaction.reply({ content: 'РђРєС‚РёРІРЅРѕСЃС‚СЊ РЅРµ РЅР°Р№РґРµРЅР°.', ephemeral: true })
+  if (!event) return interaction.reply({ content: 'Активность не найдена.', ephemeral: true })
 
   const uploaded = interaction.fields.getUploadedFiles('screenshot')
   const attachment = uploaded?.first?.()
   if (!attachment?.url) {
-    return interaction.reply({ content: 'РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ СЃРєСЂРёРЅС€РѕС‚.', ephemeral: true })
+    return interaction.reply({ content: 'Не удалось получить скриншот.', ephemeral: true })
   }
 
   let buffer = null
@@ -3872,10 +3872,10 @@ async function handleActivitySubmit(interaction) {
     if (response.ok) buffer = Buffer.from(await response.arrayBuffer())
   } catch {}
   if (!buffer?.length) {
-    return interaction.reply({ content: 'РЎРєСЂРёРЅС€РѕС‚ РЅРµ Р·Р°РіСЂСѓР·РёР»СЃСЏ, РїРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰С‘ СЂР°Р·.', ephemeral: true })
+    return interaction.reply({ content: 'Скриншот не загрузился, попробуйте ещё раз.', ephemeral: true })
   }
   if (buffer.length > 8 * 1024 * 1024) {
-    return interaction.reply({ content: 'РЎРєСЂРёРЅС€РѕС‚ Р±РѕР»СЊС€Рµ 8 РњР‘.', ephemeral: true })
+    return interaction.reply({ content: 'Скриншот больше 8 МБ.', ephemeral: true })
   }
 
   const extMatch = /\.([a-zA-Z0-9]{2,5})$/.exec(String(attachment.name || ''))
@@ -3889,16 +3889,16 @@ async function handleActivitySubmit(interaction) {
     buffer,
     ext: extMatch ? extMatch[1] : 'png'
   })
-  log('info', 'application', `РђРєС‚РёРІРЅРѕСЃС‚СЊ РґРѕР±Р°РІР»РµРЅР°: ${event.label} В· ${interaction.user.tag || interaction.user.username}`, {
+  log('info', 'application', `Активность добавлена: ${event.label} · ${interaction.user.tag || interaction.user.username}`, {
     guildId: interaction.guild.id
   })
   push()
-  return interaction.reply({ content: `вњ… РђРєС‚РёРІРЅРѕСЃС‚СЊ В«${event.label}В» РґРѕР±Р°РІР»РµРЅР°.`, ephemeral: true })
+  return interaction.reply({ content: `✅ Активность «${event.label}» добавлена.`, ephemeral: true })
 }
 
 function getHireImage(id) {
   const file = hires.image(id)
-  if (!file) return { ok: false, error: 'РЎРєСЂРёРЅС€РѕС‚ РЅРµ РЅР°Р№РґРµРЅ.' }
+  if (!file) return { ok: false, error: 'Скриншот не найден.' }
   return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
@@ -3910,15 +3910,15 @@ function getActivity() {
 
 function deleteActivity(id) {
   const removed = activity.remove(id)
-  if (!removed) return { ok: false, error: 'Р—Р°РїРёСЃСЊ РЅРµ РЅР°Р№РґРµРЅР°.' }
-  log('warn', 'application', 'РђРєС‚РёРІРЅРѕСЃС‚СЊ СѓРґР°Р»РµРЅР°', { id: String(id) })
+  if (!removed) return { ok: false, error: 'Запись не найдена.' }
+  log('warn', 'application', 'Активность удалена', { id: String(id) })
   push()
   return { ok: true }
 }
 
 function getActivityImage(id) {
   const file = activity.image(id)
-  if (!file) return { ok: false, error: 'РЎРєСЂРёРЅС€РѕС‚ РЅРµ РЅР°Р№РґРµРЅ.' }
+  if (!file) return { ok: false, error: 'Скриншот не найден.' }
   return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
@@ -3948,7 +3948,7 @@ function mskRangeLabel(start, end) {
 }
 
 function premiumMoney(value) {
-  return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString('ru-RU')} в‚Ѕ`
+  return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString('ru-RU')} ₽`
 }
 
 function voiceTierReward(tiers, hours) {
@@ -4054,7 +4054,7 @@ function buildPremiumReport(weekOffset = 0) {
       items.push({
         id: 'hires',
         kind: 'hires',
-        label: 'РџСЂРёРЅСЏС‚РёРµ СѓС‡Р°СЃС‚РЅРёРєРѕРІ',
+        label: 'Принятие участников',
         count,
         rawCount,
         unit,
@@ -4075,7 +4075,7 @@ function buildPremiumReport(weekOffset = 0) {
       items.push({
         id: 'reports',
         kind: 'reports',
-        label: 'РћС‚С‡С‘С‚ Рѕ СЃРѕР±С‹С‚РёСЏС…',
+        label: 'Отчёт о событиях',
         count,
         rawCount,
         unit,
@@ -4093,7 +4093,7 @@ function buildPremiumReport(weekOffset = 0) {
       items.push({
         id: 'voice',
         kind: 'voice',
-        label: `Р“РѕР»РѕСЃ: ${hours.toFixed(1)} С‡`,
+        label: `Голос: ${hours.toFixed(1)} ч`,
         count: 1,
         rawCount: 1,
         unit: amount,
@@ -4116,34 +4116,34 @@ function findMyPremiumChannel(guild) {
   return [...guild.channels.cache.values()].find(channel => {
     if (!channel.isTextBased?.()) return false
     const name = normalizeChannelName(channel.name)
-    return name.includes('РјРѕСЏРїСЂРµРјРёСЏ') || (name.includes('РјРѕСЏ') && name.includes('РїСЂРµРјРёСЏ'))
+    return name.includes('мояпремия') || (name.includes('моя') && name.includes('премия'))
   }) || null
 }
 
 function premiumPanelEmbed() {
   return new EmbedBuilder()
     .setColor(0x35c26b)
-    .setTitle('РњРѕСЏ РїСЂРµРјРёСЏ')
+    .setTitle('Моя премия')
     .setDescription(
-      'РќР°Р¶РјРёС‚Рµ РєРЅРѕРїРєСѓ вЂ” Р±РѕС‚ СЂР°СЃСЃС‡РёС‚Р°РµС‚ РїСЂРµРјРёСЋ Р·Р° С‚РµРєСѓС‰СѓСЋ РЅРµРґРµР»СЋ: Р°РєС‚РёРІРЅРѕСЃС‚СЊ РІ СЃРѕР±С‹С‚РёСЏС…, РїСЂРёРЅСЏС‚С‹С… Р»СЋРґРµР№ Рё РІСЂРµРјСЏ РІ РіРѕР»РѕСЃРѕРІРѕРј С‡Р°С‚Рµ.'
+      'Нажмите кнопку — бот рассчитает премию за текущую неделю: активность в событиях, принятых людей и время в голосовом чате.'
     )
-    .setFooter({ text: 'FoxBot вЂў РїСЂРµРјРёРё' })
+    .setFooter({ text: 'FoxBot • премии' })
 }
 
 function premiumPanelRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('premium:calc')
-      .setLabel('Р Р°СЃСЃС‡РёС‚Р°С‚СЊ РїСЂРµРјРёСЋ')
+      .setLabel('Рассчитать премию')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('рџ’°')
+      .setEmoji('💰')
   )
 }
 
 async function ensurePremiumPanel(guild) {
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channel = findMyPremiumChannel(guild)
-  if (!channel) return { ok: false, error: 'РљР°РЅР°Р» В«РјРѕСЏ-РїСЂРµРјРёСЏВ» РЅРµ РЅР°Р№РґРµРЅ.' }
+  if (!channel) return { ok: false, error: 'Канал «моя-премия» не найден.' }
   const payload = applyPanelDesign('premium', { embeds: [premiumPanelEmbed()], components: [premiumPanelRow()] })
   const saved = premiums.getPanel()
   try {
@@ -4164,7 +4164,7 @@ async function ensurePremiumPanel(guild) {
 
 async function publishPremiumPanel() {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   return ensurePremiumPanel(guild)
 }
 
@@ -4178,31 +4178,31 @@ function buildPremiumEmbed(member, weekOffset = 0) {
     for (const item of entry.items) {
       if (item.rawCount <= 0 && item.id !== 'voice') continue
       if (item.id === 'voice') {
-        lines.push(`${item.label} вЂ” ${item.removed ? 'СЃРЅСЏС‚Рѕ' : premiumMoney(item.unit)}`)
+        lines.push(`${item.label} — ${item.removed ? 'снято' : premiumMoney(item.unit)}`)
       } else {
-        lines.push(`${item.label} Г— ${item.count} вЂ” ${item.removed ? 'СЃРЅСЏС‚Рѕ' : premiumMoney(item.total)}`)
+        lines.push(`${item.label} × ${item.count} — ${item.removed ? 'снято' : premiumMoney(item.total)}`)
       }
     }
   }
   return new EmbedBuilder()
     .setColor(0x35c26b)
     .setAuthor({
-      name: member.displayName || member.user?.username || 'РЈС‡Р°СЃС‚РЅРёРє',
+      name: member.displayName || member.user?.username || 'Участник',
       iconURL: member.user?.displayAvatarURL?.({ size: 128 })
     })
-    .setTitle('РњРѕСЏ РїСЂРµРјРёСЏ')
-    .setDescription(`РќРµРґРµР»СЏ **${report?.label || 'вЂ”'}**`)
+    .setTitle('Моя премия')
+    .setDescription(`Неделя **${report?.label || '—'}**`)
     .addFields(
-      { name: 'РќР°С‡РёСЃР»РµРЅРёСЏ', value: truncate(lines.length ? lines.join('\n') : 'РќР°С‡РёСЃР»РµРЅРёР№ РЅРµС‚', 1024) },
-      { name: 'РС‚РѕРіРѕ', value: `**${premiumMoney(total)}**` }
+      { name: 'Начисления', value: truncate(lines.length ? lines.join('\n') : 'Начислений нет', 1024) },
+      { name: 'Итого', value: `**${premiumMoney(total)}**` }
     )
-    .setFooter({ text: 'FoxBot вЂў СЂР°СЃС‡С‘С‚ РїРѕ РЅР°СЃС‚СЂРѕР№РєР°Рј РїСЂРµРјРёР№' })
+    .setFooter({ text: 'FoxBot • расчёт по настройкам премий' })
 }
 
 async function showMyPremium(interaction) {
   const member = interaction.member
   if (!member || !interaction.guild) {
-    return interaction.reply({ content: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ СѓС‡Р°СЃС‚РЅРёРєР°.', ephemeral: true })
+    return interaction.reply({ content: 'Не удалось определить участника.', ephemeral: true })
   }
   return interaction.reply({ embeds: [buildPremiumEmbed(member)], ephemeral: true })
 }
@@ -4219,27 +4219,27 @@ function getPremiums(weekOffset = 0) {
 }
 
 async function payPremium(userId, weekOffset = 0) {
-  if (!client?.isReady()) return { ok: false, error: 'Р‘РѕС‚ РЅРµ Р·Р°РїСѓС‰РµРЅ.' }
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const report = buildPremiumReport(Number(weekOffset) || 0)
   const entry = report?.users.find(user => String(user.userId) === String(userId))
-  if (!entry) return { ok: false, error: 'РќРµС‚ РЅР°С‡РёСЃР»РµРЅРёР№ РґР»СЏ СЌС‚РѕРіРѕ С‡РµР»РѕРІРµРєР°.' }
-  if (entry.total <= 0) return { ok: false, error: 'РЎСѓРјРјР° РїСЂРµРјРёРё вЂ” 0.' }
+  if (!entry) return { ok: false, error: 'Нет начислений для этого человека.' }
+  if (entry.total <= 0) return { ok: false, error: 'Сумма премии — 0.' }
 
   const config = premiums.getConfig()
   if (!config.payoutTemplate?.enabled) {
-    return { ok: false, error: 'РЎРѕРѕР±С‰РµРЅРёРµ Рѕ РІС‹РїР»Р°С‚Рµ РІС‹РєР»СЋС‡РµРЅРѕ РІ РЅР°СЃС‚СЂРѕР№РєР°С… РїСЂРµРјРёР№.' }
+    return { ok: false, error: 'Сообщение о выплате выключено в настройках премий.' }
   }
 
   const member = await guild.members.fetch(String(userId)).catch(() => null)
-  if (!member?.user) return { ok: false, error: 'РЈС‡Р°СЃС‚РЅРёРє РЅРµ РЅР°Р№РґРµРЅ РЅР° СЃРµСЂРІРµСЂРµ.' }
+  if (!member?.user) return { ok: false, error: 'Участник не найден на сервере.' }
 
   const text = String(config.payoutTemplate.text || '')
-    .replace(/\{РЅРёРє\}|\{С„РёРѕ\}/gi, member.displayName || member.user.username || '')
-    .replace(/\{СЃСѓРјРјР°\}|\{РїСЂРµРјРёСЏ\}/gi, premiumMoney(entry.total))
-    .replace(/\{РїРµСЂРёРѕРґ\}|\{РЅРµРґРµР»СЏ\}/gi, report.label)
-    .replace(/\{СЃРµСЂРІРµСЂ\}/gi, guild.name)
+    .replace(/\{ник\}|\{фио\}/gi, member.displayName || member.user.username || '')
+    .replace(/\{сумма\}|\{премия\}/gi, premiumMoney(entry.total))
+    .replace(/\{период\}|\{неделя\}/gi, report.label)
+    .replace(/\{сервер\}/gi, guild.name)
 
   try {
     const files = (config.payoutTemplate.images || []).map(
@@ -4254,11 +4254,11 @@ async function payPremium(userId, weekOffset = 0) {
       }
     }
   } catch {
-    return { ok: false, error: 'РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РїСЂР°РІРёС‚СЊ Р›РЎ вЂ” РІРѕР·РјРѕР¶РЅРѕ, Сѓ С‡РµР»РѕРІРµРєР° Р·Р°РєСЂС‹С‚С‹ Р»РёС‡РЅС‹Рµ СЃРѕРѕР±С‰РµРЅРёСЏ.' }
+    return { ok: false, error: 'Не удалось отправить ЛС — возможно, у человека закрыты личные сообщения.' }
   }
 
   premiums.setIssued(guild.id, report.weekKey, entry.userId)
-  log('info', 'application', `РџСЂРµРјРёСЏ РІС‹РґР°РЅР°: ${member.user.tag || member.user.id} вЂ” ${premiumMoney(entry.total)}`, {
+  log('info', 'application', `Премия выдана: ${member.user.tag || member.user.id} — ${premiumMoney(entry.total)}`, {
     guildId: guild.id,
     total: entry.total,
     week: report.label
@@ -4277,10 +4277,10 @@ function savePremiumConfig(config) {
 
 function setPremiumAdjustment(payload = {}) {
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const weekOffset = Number(payload.weekOffset) || 0
   const report = buildPremiumReport(weekOffset)
-  if (!report) return { ok: false, error: 'РќРµС‚ РґР°РЅРЅС‹С… Р·Р° РЅРµРґРµР»СЋ.' }
+  if (!report) return { ok: false, error: 'Нет данных за неделю.' }
   const saved = premiums.setAdjustment({
     guildId: guild.id,
     weekKey: report.weekKey,
@@ -4289,7 +4289,7 @@ function setPremiumAdjustment(payload = {}) {
     removed: payload.removed,
     count: payload.count
   })
-  if (!saved) return { ok: false, error: 'РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕС…СЂР°РЅРёС‚СЊ РёР·РјРµРЅРµРЅРёРµ.' }
+  if (!saved) return { ok: false, error: 'Не удалось сохранить изменение.' }
   return getPremiums(weekOffset)
 }
 
@@ -4306,22 +4306,22 @@ function saveDesign(config) {
 }
 
 function findHireLogChannel(guild) {
-  return findTextChannel(guild, /Р»РѕРі[^Р°-СЏС‘]*РїСЂРёРЅСЏС‚|РїСЂРёРЅСЏС‚[^Р°-СЏС‘]*Р»РѕРі/i) || findTextChannel(guild, /РїСЂРёРЅСЏС‚/i)
+  return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
 
 async function submitHire({ recruiterId, recruiterNick, hireeNick, image, extras = [] } = {}) {
-  if (!client?.isReady()) return { ok: false, error: 'Р‘РѕС‚ РЅРµ Р·Р°РїСѓС‰РµРЅ.' }
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
   const guild = currentGuild()
-  if (!guild) return { ok: false, error: 'РЎРµСЂРІРµСЂ РЅРµ РІС‹Р±СЂР°РЅ.' }
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
   const channel = findHireLogChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
-    return { ok: false, error: 'РљР°РЅР°Р» В«Р»РѕРі-РїСЂРёРЅСЏС‚С‹С…В» РЅРµ РЅР°Р№РґРµРЅ.' }
+    return { ok: false, error: 'Канал «лог-принятых» не найден.' }
   }
 
   const nick = String(recruiterNick || '').trim()
   const hiree = String(hireeNick || '').trim()
-  if (!nick) return { ok: false, error: 'РЈРєР°Р¶РёС‚Рµ РІР°С€ РёРіСЂРѕРІРѕР№ РЅРёРє.' }
-  if (!hiree) return { ok: false, error: 'РЈРєР°Р¶РёС‚Рµ РЅРёРє РїСЂРёРЅСЏС‚РѕРіРѕ РёРіСЂРѕРєР°.' }
+  if (!nick) return { ok: false, error: 'Укажите ваш игровой ник.' }
+  if (!hiree) return { ok: false, error: 'Укажите ник принятого игрока.' }
 
   const files = []
   let imageBuffer = null
@@ -4343,8 +4343,8 @@ async function submitHire({ recruiterId, recruiterNick, hireeNick, image, extras
 
   const embed = new EmbedBuilder()
     .setColor(0x2ecc71)
-    .setTitle('рџ§ѕ РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚')
-    .setDescription(`**${nick}** РїСЂРёРЅСЏР» ${dateText} С‡РµР»РѕРІРµРєР° **${hiree}**`)
+    .setTitle('🧾 Кадровый аудит')
+    .setDescription(`**${nick}** принял ${dateText} человека **${hiree}**`)
     .setTimestamp()
   const extraList = Array.isArray(extras) ? extras.filter(item => item && item.value) : []
   if (extraList.length) {
@@ -4374,7 +4374,7 @@ async function submitHire({ recruiterId, recruiterNick, hireeNick, image, extras
     screenshotUrl
   }, imageBuffer)
 
-  log('info', 'interaction', `РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚: ${nick} РїСЂРёРЅСЏР» ${hiree}`, {
+  log('info', 'interaction', `Кадровый аудит: ${nick} принял ${hiree}`, {
     guildId: guild.id,
     channelId: channel.id,
     messageId: message.id,
@@ -4397,17 +4397,17 @@ function buildHireDigestEmbed(guild, dateKey) {
 
   const embed = new EmbedBuilder()
     .setColor(items.length ? 0x2ecc71 : 0x5865f2)
-    .setTitle(`рџ“‹ РљР°РґСЂРѕРІС‹Р№ Р°СѓРґРёС‚ В· ${formatReportDate(dateKey)}`)
-    .setFooter({ text: 'FoxBot вЂў СЃРІРѕРґРєР° РїРѕ РїСЂРёС‘РјСѓ вЂў 23:30' })
+    .setTitle(`📋 Кадровый аудит · ${formatReportDate(dateKey)}`)
+    .setFooter({ text: 'FoxBot • сводка по приёму • 23:30' })
     .setTimestamp()
 
-  if (!items.length) return embed.setDescription('РЎРµРіРѕРґРЅСЏ РїСЂРёС‘РјРѕРІ РЅРµ Р±С‹Р»Рѕ.')
+  if (!items.length) return embed.setDescription('Сегодня приёмов не было.')
 
-  embed.setDescription(`Р’СЃРµРіРѕ РїСЂРёРЅСЏС‚Рѕ: **${items.length}** В· РЎРѕС‚СЂСѓРґРЅРёРєРѕРІ: **${byRecruiter.size}**`)
+  embed.setDescription(`Всего принято: **${items.length}** · Сотрудников: **${byRecruiter.size}**`)
   embed.addFields(
     [...byRecruiter.values()].slice(0, 20).map(row => ({
-      name: truncate(`${row.name} вЂ” ${row.hirees.length}`, 256),
-      value: truncate(row.hirees.slice(0, 12).map(name => `вЂў ${name}`).join('\n') || 'вЂ”', 1024),
+      name: truncate(`${row.name} — ${row.hirees.length}`, 256),
+      value: truncate(row.hirees.slice(0, 12).map(name => `• ${name}`).join('\n') || '—', 1024),
       inline: false
     }))
   )
@@ -4436,7 +4436,7 @@ async function checkHireDigest() {
     if (!channel) return
     await channel.send({ embeds: [buildHireDigestEmbed(guild, now.dateKey)] })
     hires.setMeta({ lastDigestDate: now.dateKey })
-    log('info', 'report', `РљР°РґСЂРѕРІР°СЏ СЃРІРѕРґРєР° Р·Р° ${now.dateKey} РѕС‚РїСЂР°РІР»РµРЅР°`)
+    log('info', 'report', `Кадровая сводка за ${now.dateKey} отправлена`)
   } catch (error) {
     console.error('Hire digest failed:', error)
   } finally {
