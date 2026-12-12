@@ -29,6 +29,7 @@ const promotions = require('./promotions.cjs')
 const antileak = require('./antileak.cjs')
 const mystats = require('./mystats.cjs')
 const activity = require('./activity.cjs')
+const premiums = require('./premiums.cjs')
 
 let client = null
 let emit = () => {}
@@ -1021,6 +1022,7 @@ async function teardown() {
   antileak.flush()
   mystats.flush()
   activity.flush()
+  premiums.flush()
   channelSnapshots.clear()
   const old = client
   client = null
@@ -1044,6 +1046,7 @@ async function startBot(token, onState) {
     antileak.init(getDataDir())
     mystats.init(getDataDir())
     activity.init(getDataDir())
+    premiums.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1472,6 +1475,7 @@ async function startBot(token, onState) {
         await ensureReportPanel(guild).catch(() => {})
         await ensureMyStatsPanel(guild).catch(() => {})
         await ensureActivityPanel(guild).catch(() => {})
+        await ensurePremiumPanel(guild).catch(() => {})
       }
       startDigestScheduler()
       push()
@@ -1986,6 +1990,7 @@ async function handleInteraction(interaction) {
     if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
     if (interaction.customId === 'mystats:open') return showMyStats(interaction)
     if (interaction.customId === 'activity:add') return showActivityPicker(interaction)
+    if (interaction.customId === 'premium:calc') return showMyPremium(interaction)
     if (interaction.customId.startsWith('mystats:period:')) {
       return updateMyStats(interaction, interaction.customId.split(':')[2])
     }
@@ -3692,6 +3697,291 @@ function getActivityImage(id) {
   return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
+function mskWeekStart(offset = 0) {
+  const now = Date.now() - offset * 7 * 86_400_000
+  const local = new Date(now + 3 * 3600_000)
+  const day = local.getUTCDay()
+  const diff = (day + 6) % 7
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - diff) - 3 * 3600_000
+}
+
+function mskDateKey(value) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: REPORT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(value))
+}
+
+function mskRangeLabel(start, end) {
+  const fmt = value => {
+    const [year, month, day] = mskDateKey(value).split('-')
+    return `${day}.${month}.${year}`
+  }
+  return `${fmt(start)} - ${fmt(end)}`
+}
+
+function premiumMoney(value) {
+  return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString('ru-RU')} ₽`
+}
+
+function voiceTierReward(tiers, hours) {
+  let amount = 0
+  for (const tier of tiers || []) {
+    const threshold = Number(tier?.hours) || 0
+    if (threshold > 0 && hours >= threshold) amount = Math.max(amount, Number(tier?.amount) || 0)
+  }
+  return amount
+}
+
+function buildPremiumReport(weekOffset = 0) {
+  const guild = currentGuild()
+  if (!guild) return null
+  const config = premiums.getConfig()
+  const start = mskWeekStart(weekOffset)
+  const end = start + 7 * 86_400_000 - 1
+  const weekKey = mskDateKey(start)
+  const inRange = value => {
+    const time = new Date(value).getTime()
+    return !Number.isNaN(time) && time >= start && time <= end
+  }
+  const users = new Map()
+  const ensure = (id, name) => {
+    const key = String(id || '')
+    if (!key) return null
+    if (!users.has(key)) {
+      users.set(key, { userId: key, name: String(name || key), activities: {}, hires: 0, voiceMs: 0, shots: {} })
+    }
+    return users.get(key)
+  }
+
+  for (const record of activity.list(guild.id)) {
+    if (!inRange(record.createdAt)) continue
+    const user = ensure(record.userId, record.displayName || record.username)
+    if (!user) continue
+    user.activities[record.key] = (Number(user.activities[record.key]) || 0) + 1
+    const itemId = `act:${record.key}`
+    user.shots[itemId] = user.shots[itemId] || []
+    user.shots[itemId].push(record.id)
+  }
+
+  for (const hire of hires.listHires(guild.id)) {
+    if (!inRange(hire.createdAt)) continue
+    const user = ensure(hire.recruiterId, hire.recruiterNick)
+    if (!user) continue
+    user.hires += 1
+    user.shots.hires = user.shots.hires || []
+    user.shots.hires.push(hire.id)
+  }
+
+  for (const entry of stats.summarize().users) {
+    const weekMs = Number(entry.voice?.week) || 0
+    if (weekMs <= 0) continue
+    const user = ensure(entry.userId, entry.name)
+    if (user) user.voiceMs = weekMs
+  }
+
+  const result = []
+  for (const user of users.values()) {
+    const adj = premiums.getAdjustment(guild.id, weekKey, user.userId)
+    const items = []
+
+    for (const [key, rawCount] of Object.entries(user.activities)) {
+      const event = MY_ACTIVITY_EVENTS.find(item => item.key === key)
+      const itemId = `act:${key}`
+      const count =
+        adj.counts[itemId] !== undefined
+          ? Math.min(rawCount, Math.max(0, Math.round(Number(adj.counts[itemId]) || 0)))
+          : rawCount
+      const unit = Number(config.rates[key] || 0)
+      const removed = Boolean(adj.removed[itemId])
+      items.push({
+        id: itemId,
+        kind: 'activity',
+        label: event?.label || key,
+        count,
+        rawCount,
+        unit,
+        total: removed ? 0 : count * unit,
+        removed,
+        shots: user.shots[itemId] || []
+      })
+    }
+
+    if (user.hires > 0) {
+      const rawCount = user.hires
+      const count =
+        adj.counts.hires !== undefined
+          ? Math.min(rawCount, Math.max(0, Math.round(Number(adj.counts.hires) || 0)))
+          : rawCount
+      const unit = Number(config.hireRate || 0)
+      const removed = Boolean(adj.removed.hires)
+      items.push({
+        id: 'hires',
+        kind: 'hires',
+        label: 'Принятие участников',
+        count,
+        rawCount,
+        unit,
+        total: removed ? 0 : count * unit,
+        removed,
+        shots: user.shots.hires || []
+      })
+    }
+
+    if (user.voiceMs > 0) {
+      const hours = user.voiceMs / 3_600_000
+      const amount = voiceTierReward(config.voiceTiers, hours)
+      const removed = Boolean(adj.removed.voice)
+      items.push({
+        id: 'voice',
+        kind: 'voice',
+        label: `Голос: ${hours.toFixed(1)} ч`,
+        count: 1,
+        rawCount: 1,
+        unit: amount,
+        total: removed ? 0 : amount,
+        removed,
+        shots: []
+      })
+    }
+
+    const total = items.reduce((sum, item) => sum + (item.removed ? 0 : item.total), 0)
+    result.push({ userId: user.userId, name: user.name, total, items })
+  }
+
+  result.sort((a, b) => b.total - a.total)
+  return { weekKey, start, end, label: mskRangeLabel(start, end), config, users: result }
+}
+
+function findMyPremiumChannel(guild) {
+  if (!guild) return null
+  return [...guild.channels.cache.values()].find(channel => {
+    if (!channel.isTextBased?.()) return false
+    const name = normalizeChannelName(channel.name)
+    return name.includes('мояпремия') || (name.includes('моя') && name.includes('премия'))
+  }) || null
+}
+
+function premiumPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0x35c26b)
+    .setTitle('Моя премия')
+    .setDescription(
+      'Нажмите кнопку — бот рассчитает премию за текущую неделю: активность в событиях, принятых людей и время в голосовом чате.'
+    )
+    .setFooter({ text: 'FoxBot • премии' })
+}
+
+function premiumPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('premium:calc')
+      .setLabel('Рассчитать премию')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('💰')
+  )
+}
+
+async function ensurePremiumPanel(guild) {
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channel = findMyPremiumChannel(guild)
+  if (!channel) return { ok: false, error: 'Канал «моя-премия» не найден.' }
+  const payload = { embeds: [premiumPanelEmbed()], components: [premiumPanelRow()] }
+  const saved = premiums.getPanel()
+  try {
+    if (saved?.messageId && String(saved.channelId) === String(channel.id)) {
+      const message = await channel.messages.fetch(saved.messageId).catch(() => null)
+      if (message) {
+        await message.edit(payload)
+        return { ok: true, channelId: channel.id, messageId: message.id }
+      }
+    }
+    const message = await channel.send(payload)
+    premiums.setPanel({ channelId: channel.id, messageId: message.id })
+    return { ok: true, channelId: channel.id, messageId: message.id }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function publishPremiumPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  return ensurePremiumPanel(guild)
+}
+
+function buildPremiumEmbed(member, weekOffset = 0) {
+  const report = buildPremiumReport(weekOffset)
+  const entry = report?.users.find(user => String(user.userId) === String(member.id))
+  const lines = []
+  let total = 0
+  if (entry) {
+    total = entry.total
+    for (const item of entry.items) {
+      if (item.rawCount <= 0 && item.id !== 'voice') continue
+      if (item.id === 'voice') {
+        lines.push(`${item.label} — ${item.removed ? 'снято' : premiumMoney(item.unit)}`)
+      } else {
+        lines.push(`${item.label} × ${item.count} — ${item.removed ? 'снято' : premiumMoney(item.total)}`)
+      }
+    }
+  }
+  return new EmbedBuilder()
+    .setColor(0x35c26b)
+    .setAuthor({
+      name: member.displayName || member.user?.username || 'Участник',
+      iconURL: member.user?.displayAvatarURL?.({ size: 128 })
+    })
+    .setTitle('Моя премия')
+    .setDescription(`Неделя **${report?.label || '—'}**`)
+    .addFields(
+      { name: 'Начисления', value: truncate(lines.length ? lines.join('\n') : 'Начислений нет', 1024) },
+      { name: 'Итого', value: `**${premiumMoney(total)}**` }
+    )
+    .setFooter({ text: 'FoxBot • расчёт по настройкам премий' })
+}
+
+async function showMyPremium(interaction) {
+  const member = interaction.member
+  if (!member || !interaction.guild) {
+    return interaction.reply({ content: 'Не удалось определить участника.', ephemeral: true })
+  }
+  return interaction.reply({ embeds: [buildPremiumEmbed(member)], ephemeral: true })
+}
+
+function getPremiums(weekOffset = 0) {
+  const report = buildPremiumReport(Number(weekOffset) || 0)
+  return { ok: true, config: premiums.getConfig(), report }
+}
+
+function savePremiumConfig(config) {
+  try {
+    return { ok: true, config: premiums.saveConfig(config) }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+function setPremiumAdjustment(payload = {}) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const weekOffset = Number(payload.weekOffset) || 0
+  const report = buildPremiumReport(weekOffset)
+  if (!report) return { ok: false, error: 'Нет данных за неделю.' }
+  const saved = premiums.setAdjustment({
+    guildId: guild.id,
+    weekKey: report.weekKey,
+    userId: payload.userId,
+    itemId: payload.itemId,
+    removed: payload.removed,
+    count: payload.count
+  })
+  if (!saved) return { ok: false, error: 'Не удалось сохранить изменение.' }
+  return getPremiums(weekOffset)
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -3904,6 +4194,10 @@ module.exports = {
   getActivity,
   deleteActivity,
   getActivityImage,
+  publishPremiumPanel,
+  getPremiums,
+  savePremiumConfig,
+  setPremiumAdjustment,
   getStats,
   isRunning,
   waitReady,

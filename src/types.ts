@@ -324,6 +324,47 @@ export type ActivityPayload = {
   records: ActivityRecord[]
 }
 
+export type PremiumItem = {
+  id: string
+  kind: 'activity' | 'hires' | 'voice'
+  label: string
+  count: number
+  rawCount: number
+  unit: number
+  total: number
+  removed: boolean
+  shots: string[]
+}
+
+export type PremiumUser = {
+  userId: string
+  name: string
+  total: number
+  items: PremiumItem[]
+}
+
+export type PremiumConfig = {
+  rates: Record<string, number>
+  hireRate: number
+  voiceTiers: Array<{ hours: number; amount: number }>
+}
+
+export type PremiumReport = {
+  weekKey: string
+  start: number
+  end: number
+  label: string
+  config: PremiumConfig
+  users: PremiumUser[]
+}
+
+export type PremiumsPayload = {
+  ok: boolean
+  error?: string
+  config?: PremiumConfig
+  report?: PremiumReport | null
+}
+
 export type ReportGeneratePayload = {
   root: string
   weekLabel: string
@@ -450,6 +491,16 @@ export type FoxBridge = {
   getActivityImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
   deleteActivity: (id: string) => Promise<ActionResult>
   publishActivityPanel: () => Promise<ActionResult & { channelId?: string }>
+  getPremiums: (week?: number) => Promise<PremiumsPayload>
+  savePremiumConfig: (config: PremiumConfig) => Promise<PremiumsPayload>
+  setPremiumAdjustment: (payload: {
+    userId: string
+    itemId: string
+    removed?: boolean
+    count?: number
+    weekOffset?: number
+  }) => Promise<PremiumsPayload>
+  publishPremiumPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

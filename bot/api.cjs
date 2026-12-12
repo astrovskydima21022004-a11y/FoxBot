@@ -115,6 +115,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getActivityImage(decodeURIComponent(activityImage[1])))
       }
 
+      if (req.method === 'GET' && pathname === '/api/premiums') {
+        return sendJson(res, 200, bot.getPremiums(Number(url.searchParams.get('week') || 0)))
+      }
+
       const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)
       if (req.method === 'GET' && promoShot) {
         return sendJson(res, 200, bot.getPromotionScreenshot(decodeURIComponent(promoShot[1])))
@@ -229,6 +233,18 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
 
       if (req.method === 'POST' && pathname === '/api/activity/panel/publish') {
         return sendJson(res, 200, normalizeResult(await bot.publishActivityPanel()))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/premiums/config') {
+        return sendJson(res, 200, normalizeResult(bot.savePremiumConfig(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/premiums/adjust') {
+        return sendJson(res, 200, normalizeResult(bot.setPremiumAdjustment(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/premiums/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishPremiumPanel()))
       }
 
       const activityDelete = pathname.match(/^\/api\/activity\/([^/]+)\/delete$/)

@@ -35,6 +35,10 @@ const {
   getActivity,
   deleteActivity,
   getActivityImage,
+  publishPremiumPanel,
+  getPremiums,
+  savePremiumConfig,
+  setPremiumAdjustment,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -972,6 +976,50 @@ ipcMain.handle('activity:panel:publish', async () => {
     }
   }
   return publishActivityPanel()
+})
+
+ipcMain.handle('premiums:get', async (_event, week = 0) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/premiums?week=${Number(week) || 0}`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getPremiums(Number(week) || 0)
+})
+
+ipcMain.handle('premiums:config:save', async (_event, config) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/premiums/config', { body: config || {} })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return savePremiumConfig(config)
+})
+
+ipcMain.handle('premiums:adjust', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/premiums/adjust', { body: payload || {} })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return setPremiumAdjustment(payload || {})
+})
+
+ipcMain.handle('premiums:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/premiums/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishPremiumPanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

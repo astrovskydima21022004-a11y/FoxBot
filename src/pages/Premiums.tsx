@@ -1,0 +1,334 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Award, Loader2, RefreshCw, Trash2, Undo2, Wallet } from 'lucide-react'
+import { bridge, type PremiumConfig, type PremiumItem, type PremiumReport, type PremiumUser } from '../types'
+
+const ACTIVITIES: Array<{ key: string; label: string }> = [
+  { key: 'bizwar_participation', label: 'Участие в бизваре' },
+  { key: 'raid_participation', label: 'Участие в налёте' },
+  { key: 'supply_participation', label: 'Участие в поставке/ограблении' },
+  { key: 'airdrop_war_participation', label: 'Участие в войне за AIRDROP' },
+  { key: 'kraz_war_participation', label: 'Участие в войне за КРАЗ' },
+  { key: 'fsin_capture_participation', label: 'Участие в захвате ФСИНа' },
+  { key: 'razboy_participation', label: 'Участие в Разбоях' },
+  { key: 'robbery_participation', label: 'Участие в Грабежах' },
+  { key: 'city_participation', label: 'Участие в Городах' },
+  { key: 'capture_participation', label: 'Участие в точках' },
+  { key: 'enterprise_participation', label: 'Участие в предприятиях' }
+]
+
+function money(value: number) {
+  return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString('ru-RU')} ₽`
+}
+
+function Shot({ id, api }: { id: string; api: NonNullable<ReturnType<typeof bridge>> }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    api
+      .getActivityImage(id)
+      .then(result => {
+        if (alive && result?.ok && result.dataUrl) setUrl(result.dataUrl)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [api, id])
+  if (!url) return null
+  return <img src={url} alt="" className="h-10 w-14 rounded-[5px] border border-white/[0.08] object-cover" />
+}
+
+export default function Premiums() {
+  const api = bridge()
+  const [report, setReport] = useState<PremiumReport | null>(null)
+  const [draft, setDraft] = useState<PremiumConfig | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [weekOffset, setWeekOffset] = useState(0)
+
+  const apply = useCallback((payload: { ok: boolean; config?: PremiumConfig; report?: PremiumReport | null; error?: string }) => {
+    if (!payload?.ok) {
+      setError(payload?.error || 'Не удалось загрузить премии')
+      return
+    }
+    if (payload.config) setDraft(payload.config)
+    if (payload.report) setReport(payload.report)
+  }, [])
+
+  const load = useCallback(async () => {
+    if (!api) return
+    setLoading(true)
+    setError(null)
+    try {
+      apply(await api.getPremiums(weekOffset))
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
+    } finally {
+      setLoading(false)
+    }
+  }, [api, apply, weekOffset])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const user = useMemo(() => report?.users.find(item => item.userId === selected) || null, [report, selected])
+
+  async function saveConfig() {
+    if (!api || !draft) return
+    setBusy(true)
+    setNote(null)
+    try {
+      const result = await api.savePremiumConfig(draft)
+      apply(result)
+      setNote(result.ok ? 'Ставки сохранены' : result.error || 'Не удалось сохранить')
+    } catch (caught) {
+      setNote(String((caught as Error)?.message || caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function adjust(item: PremiumItem, patch: { removed?: boolean; count?: number }) {
+    if (!api || !user) return
+    const result = await api.setPremiumAdjustment({
+      userId: user.userId,
+      itemId: item.id,
+      weekOffset,
+      ...patch,
+    })
+    apply(result)
+  }
+
+  async function publishPanel() {
+    if (!api) return
+    setBusy(true)
+    setNote(null)
+    try {
+      const result = await api.publishPremiumPanel()
+      setNote(result.ok ? 'Панель опубликована в «моя-премия»' : result.error || 'Не удалось опубликовать')
+    } catch (caught) {
+      setNote(String((caught as Error)?.message || caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rates = draft?.rates || {}
+
+  return (
+    <div className="fox-rise flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <Wallet className="size-3.5 text-[color:var(--fox-accent)]" />
+          <h3 className="text-[12px] font-bold">Премии</h3>
+        </div>
+        <span className="text-[9px] text-white/30">ставки · список на премии · корректировка</span>
+        <div className="ml-auto flex items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.02] p-0.5">
+          <button type="button" onClick={() => setWeekOffset(v => v + 1)} className="px-2 py-1 text-[9px] text-white/45 hover:text-white">
+            ←
+          </button>
+          <span className="px-1 font-mono text-[9px] text-white/60">{report?.label || '—'}</span>
+          <button
+            type="button"
+            onClick={() => setWeekOffset(v => Math.max(0, v - 1))}
+            disabled={weekOffset === 0}
+            className="px-2 py-1 text-[9px] text-white/45 hover:text-white disabled:opacity-30"
+          >
+            →
+          </button>
+        </div>
+        <button type="button" onClick={() => void publishPanel()} disabled={busy} className="fox-btn fox-btn-ghost flex h-8 items-center gap-1.5 px-2.5 text-[10px]">
+          Опубликовать панель
+        </button>
+        <button type="button" onClick={() => void load()} disabled={loading} className="fox-btn fox-btn-ghost flex h-8 items-center gap-1.5 px-2.5 text-[10px]">
+          {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          Обновить
+        </button>
+      </div>
+
+      {(error || note) && (
+        <div className={`rounded-[9px] border px-3 py-2 text-[10px] ${error ? 'border-rose-400/20 bg-rose-400/[0.06] text-rose-200/80' : 'border-white/[0.06] bg-white/[0.015] text-white/45'}`}>
+          {error || note}
+        </div>
+      )}
+
+      <div className="grid gap-2.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <section className="panel p-3">
+          <div className="flex items-center gap-2">
+            <Award className="size-3.5 text-amber-300/80" />
+            <h4 className="text-[11px] font-bold">Ставки</h4>
+            <button type="button" onClick={() => void saveConfig()} disabled={busy || !draft} className="fox-btn fox-btn-primary ml-auto flex h-7 items-center px-2 text-[9px]">
+              Сохранить ставки
+            </button>
+          </div>
+
+          {draft && (
+            <div className="mt-2 flex max-h-[340px] flex-col gap-1 overflow-y-auto pr-1">
+              {ACTIVITIES.map(item => (
+                <label key={item.key} className="flex items-center gap-2 text-[9px] text-white/55">
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={rates[item.key] ?? 0}
+                    onChange={event =>
+                      setDraft(current =>
+                        current ? { ...current, rates: { ...current.rates, [item.key]: Math.max(0, Number(event.target.value) || 0) } } : current
+                      )
+                    }
+                    className="fox-input h-7 w-24 px-2 text-right font-mono text-[9px]"
+                  />
+                </label>
+              ))}
+              <label className="mt-1 flex items-center gap-2 text-[9px] text-white/55">
+                <span className="min-w-0 flex-1 truncate">За принятие участника</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={draft.hireRate}
+                  onChange={event => setDraft({ ...draft, hireRate: Math.max(0, Number(event.target.value) || 0) })}
+                  className="fox-input h-7 w-24 px-2 text-right font-mono text-[9px]"
+                />
+              </label>
+
+              <div className="mt-2 text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Голос за неделю</div>
+              {draft.voiceTiers.map((tier, index) => (
+                <div key={index} className="flex items-center gap-1.5">
+                  <span className="text-[8.5px] text-white/40">от</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={tier.hours}
+                    onChange={event =>
+                      setDraft({
+                        ...draft,
+                        voiceTiers: draft.voiceTiers.map((item, i) =>
+                          i === index ? { ...item, hours: Math.max(1, Number(event.target.value) || 1) } : item
+                        ),
+                      })
+                    }
+                    className="fox-input h-6 w-14 px-1.5 text-right font-mono text-[9px]"
+                  />
+                  <span className="text-[8.5px] text-white/40">ч —</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={tier.amount}
+                    onChange={event =>
+                      setDraft({
+                        ...draft,
+                        voiceTiers: draft.voiceTiers.map((item, i) =>
+                          i === index ? { ...item, amount: Math.max(0, Number(event.target.value) || 0) } : item
+                        ),
+                      })
+                    }
+                    className="fox-input h-6 w-20 px-1.5 text-right font-mono text-[9px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, voiceTiers: draft.voiceTiers.filter((_, i) => i !== index) })}
+                    className="text-white/25 hover:text-rose-300"
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, voiceTiers: [...draft.voiceTiers, { hours: 10, amount: 0 }] })}
+                className="mt-1 w-fit rounded-[6px] border border-white/[0.08] px-2 py-1 text-[8.5px] text-white/40 hover:text-white"
+              >
+                + порог
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="panel p-3">
+          <div className="flex items-center gap-2">
+            <Wallet className="size-3.5 text-[color:var(--fox-accent)]" />
+            <h4 className="text-[11px] font-bold">Список на премии</h4>
+            <span className="ml-auto font-mono text-[9px] text-white/30">{report?.users.length || 0}</span>
+          </div>
+
+          <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
+            <div className="flex max-h-[360px] flex-col gap-1 overflow-y-auto pr-1">
+              {!report?.users.length && <div className="text-[9px] text-white/30">Нет данных за неделю.</div>}
+              {(report?.users || []).map(item => (
+                <button
+                  key={item.userId}
+                  type="button"
+                  onClick={() => setSelected(item.userId)}
+                  className={`flex items-center gap-2 rounded-[8px] border px-2 py-1.5 text-left ${
+                    selected === item.userId ? 'border-[color:var(--fox-accent)]/35 bg-[color:var(--fox-accent)]/[0.06]' : 'border-white/[0.05] hover:bg-white/[0.03]'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1 truncate text-[9.5px] text-white/80">{item.name}</span>
+                  <span className="shrink-0 font-mono text-[9px] text-emerald-200/80">{money(item.total)}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex min-h-0 flex-col">
+              {!user ? (
+                <div className="flex flex-1 items-center justify-center text-[9px] text-white/30">Выберите человека</div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/85">{user.name}</span>
+                    <span className="font-mono text-[11px] font-bold text-emerald-200/90">{money(user.total)}</span>
+                  </div>
+                  <div className="mt-2 flex flex-col gap-1">
+                    {!user.items.length && <div className="text-[8.5px] text-white/30">Начислений нет</div>}
+                    {user.items.map(item => (
+                      <div key={item.id} className={`rounded-[8px] border px-2 py-1.5 ${item.removed ? 'border-rose-400/25 bg-rose-400/[0.04] opacity-70' : 'border-white/[0.06] bg-white/[0.012]'}`}>
+                        <div className="flex items-center gap-1.5">
+                          <span className="min-w-0 flex-1 truncate text-[9px] text-white/65">{item.label}</span>
+                          {item.kind !== 'voice' && (
+                            <>
+                              <button type="button" onClick={() => void adjust(item, { count: Math.max(0, item.count - 1) })} className="size-4 rounded border border-white/[0.1] text-[9px] text-white/50">
+                                −
+                              </button>
+                              <span className="w-5 text-center font-mono text-[9px] text-white/70">{item.count}</span>
+                              <button
+                                type="button"
+                                onClick={() => void adjust(item, { count: Math.min(item.rawCount, item.count + 1) })}
+                                className="size-4 rounded border border-white/[0.1] text-[9px] text-white/50"
+                              >
+                                +
+                              </button>
+                            </>
+                          )}
+                          <span className="w-16 text-right font-mono text-[9px] text-white/70">{money(item.total)}</span>
+                          <button
+                            type="button"
+                            onClick={() => void adjust(item, { removed: !item.removed })}
+                            className="text-white/30 hover:text-rose-300"
+                            title={item.removed ? 'Вернуть' : 'Убрать пункт'}
+                          >
+                            {item.removed ? <Undo2 className="size-3" /> : <Trash2 className="size-3" />}
+                          </button>
+                        </div>
+                        {item.shots?.length > 0 && api && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {item.shots.slice(0, 6).map(shotId => (
+                              <Shot key={shotId} id={shotId} api={api} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
