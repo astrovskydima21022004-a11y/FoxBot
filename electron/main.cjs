@@ -39,6 +39,7 @@ const {
   getPremiums,
   savePremiumConfig,
   setPremiumAdjustment,
+  payPremium,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -1020,6 +1021,17 @@ ipcMain.handle('premiums:panel:publish', async () => {
     }
   }
   return publishPremiumPanel()
+})
+
+ipcMain.handle('premiums:pay', async (_event, payload) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/premiums/pay', { body: payload || {} })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return payPremium(payload?.userId, Number(payload?.weekOffset) || 0)
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

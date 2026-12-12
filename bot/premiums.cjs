@@ -7,6 +7,10 @@ const DEFAULT_CONFIG = {
   rates: {},
   hireRate: 0,
   reportRate: 0,
+  payoutTemplate: {
+    enabled: true,
+    text: 'Здравствуйте, {ник}!\n\nВаша премия за неделю ({период}): **{сумма}**.\n\nСпасибо за активность!'
+  },
   voiceTiers: [
     { hours: 10, amount: 0 },
     { hours: 20, amount: 0 }
@@ -14,7 +18,7 @@ const DEFAULT_CONFIG = {
 }
 
 let filePath = ''
-let store = { panel: null, config: JSON.parse(JSON.stringify(DEFAULT_CONFIG)), adjustments: {} }
+let store = { panel: null, config: JSON.parse(JSON.stringify(DEFAULT_CONFIG)), adjustments: {}, issued: {} }
 let dirty = false
 let timer = null
 let initialized = false
@@ -54,6 +58,10 @@ function normalizeConfig(input) {
     rates,
     hireRate: num(raw.hireRate, 0),
     reportRate: num(raw.reportRate, 0),
+    payoutTemplate: {
+      enabled: typeof raw.payoutTemplate?.enabled === 'boolean' ? raw.payoutTemplate.enabled : DEFAULT_CONFIG.payoutTemplate.enabled,
+      text: String(raw.payoutTemplate?.text ?? DEFAULT_CONFIG.payoutTemplate.text).slice(0, 4000)
+    },
     voiceTiers: tiers.length ? tiers : DEFAULT_CONFIG.voiceTiers.map(tier => ({ ...tier }))
   }
 }
@@ -68,7 +76,8 @@ function init(dir) {
       store = {
         panel: raw.panel && typeof raw.panel === 'object' ? raw.panel : null,
         config: normalizeConfig(raw.config),
-        adjustments: raw.adjustments && typeof raw.adjustments === 'object' ? raw.adjustments : {}
+        adjustments: raw.adjustments && typeof raw.adjustments === 'object' ? raw.adjustments : {},
+        issued: raw.issued && typeof raw.issued === 'object' ? raw.issued : {}
       }
     }
   } catch {}
@@ -133,4 +142,22 @@ function setAdjustment({ guildId, weekKey, userId, itemId, removed, count }) {
   return true
 }
 
-module.exports = { init, flush, getConfig, saveConfig, getPanel, setPanel, getAdjustment, setAdjustment }
+function getIssued(guildId, weekKey) {
+  return { ...(store.issued?.[String(guildId)]?.[String(weekKey)] || {}) }
+}
+
+function setIssued(guildId, weekKey, userId, at = new Date().toISOString()) {
+  const gid = String(guildId || '')
+  const week = String(weekKey || '')
+  const uid = String(userId || '')
+  if (!gid || !week || !uid) return false
+  store.issued = store.issued || {}
+  store.issued[gid] = store.issued[gid] || {}
+  store.issued[gid][week] = store.issued[gid][week] || {}
+  store.issued[gid][week][uid] = String(at)
+  dirty = true
+  flush()
+  return true
+}
+
+module.exports = { init, flush, getConfig, saveConfig, getPanel, setPanel, getAdjustment, setAdjustment, getIssued, setIssued }

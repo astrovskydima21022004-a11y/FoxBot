@@ -348,6 +348,7 @@ export type PremiumConfig = {
   rates: Record<string, number>
   hireRate: number
   reportRate: number
+  payoutTemplate: { enabled: boolean; text: string }
   voiceTiers: Array<{ hours: number; amount: number }>
 }
 
@@ -357,6 +358,7 @@ export type PremiumReport = {
   end: number
   label: string
   config: PremiumConfig
+  issued?: Record<string, string>
   users: PremiumUser[]
 }
 
@@ -503,6 +505,7 @@ export type FoxBridge = {
     weekOffset?: number
   }) => Promise<PremiumsPayload>
   publishPremiumPanel: () => Promise<ActionResult & { channelId?: string }>
+  payPremium: (payload: { userId: string; weekOffset?: number }) => Promise<PremiumsPayload & { total?: number }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

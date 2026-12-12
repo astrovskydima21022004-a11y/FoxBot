@@ -247,6 +247,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(await bot.publishPremiumPanel()))
       }
 
+      if (req.method === 'POST' && pathname === '/api/premiums/pay') {
+        return sendJson(res, 200, normalizeResult(await bot.payPremium(body.userId, Number(body.weekOffset) || 0)))
+      }
+
       const activityDelete = pathname.match(/^\/api\/activity\/([^/]+)\/delete$/)
       if (req.method === 'POST' && activityDelete) {
         return sendJson(res, 200, normalizeResult(bot.deleteActivity(decodeURIComponent(activityDelete[1]))))

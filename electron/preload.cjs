@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   savePremiumConfig: config => ipcRenderer.invoke('premiums:config:save', config),
   setPremiumAdjustment: payload => ipcRenderer.invoke('premiums:adjust', payload),
   publishPremiumPanel: () => ipcRenderer.invoke('premiums:panel:publish'),
+  payPremium: payload => ipcRenderer.invoke('premiums:pay', payload),
   winMinimize: () => ipcRenderer.invoke('win:minimize'),
   winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
   winClose: () => ipcRenderer.invoke('win:close'),

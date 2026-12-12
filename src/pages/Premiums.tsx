@@ -1,5 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Award, Loader2, RefreshCw, Trash2, Undo2, Wallet } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Award,
+  Bold,
+  EyeOff,
+  Heading2,
+  Italic,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Strikethrough,
+  Trash2,
+  Underline,
+  Undo2,
+  Wallet,
+  X,
+} from 'lucide-react'
 import { bridge, type PremiumConfig, type PremiumItem, type PremiumReport, type PremiumUser } from '../types'
 
 const ACTIVITIES: Array<{ key: string; label: string }> = [
@@ -20,7 +35,7 @@ function money(value: number) {
   return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString('ru-RU')} ₽`
 }
 
-function Shot({ id, api }: { id: string; api: NonNullable<ReturnType<typeof bridge>> }) {
+function Shot({ id, api, onOpen }: { id: string; api: NonNullable<ReturnType<typeof bridge>>; onOpen: (url: string) => void }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
@@ -35,7 +50,11 @@ function Shot({ id, api }: { id: string; api: NonNullable<ReturnType<typeof brid
     }
   }, [api, id])
   if (!url) return null
-  return <img src={url} alt="" className="h-10 w-14 rounded-[5px] border border-white/[0.08] object-cover" />
+  return (
+    <button type="button" onClick={() => onOpen(url)} className="cursor-zoom-in overflow-hidden rounded-[5px]" title="Открыть">
+      <img src={url} alt="" className="h-10 w-14 border border-white/[0.08] object-cover transition hover:opacity-80" />
+    </button>
+  )
 }
 
 export default function Premiums() {
@@ -48,6 +67,32 @@ export default function Premiums() {
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [weekOffset, setWeekOffset] = useState(0)
+  const [preview, setPreview] = useState<string | null>(null)
+  const fmtRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!preview) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview])
+
+  function insertFormat(before: string, after = before, placeholder = 'текст') {
+    const area = fmtRef.current
+    if (!area || !draft) return
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const text = draft.payoutTemplate.text || ''
+    const selected = text.slice(start, end) || placeholder
+    const next = text.slice(0, start) + before + selected + after + text.slice(end)
+    setDraft({ ...draft, payoutTemplate: { ...draft.payoutTemplate, text: next } })
+    requestAnimationFrame(() => {
+      area.focus()
+      area.setSelectionRange(start + before.length, start + before.length + selected.length)
+    })
+  }
 
   const apply = useCallback((payload: { ok: boolean; config?: PremiumConfig; report?: PremiumReport | null; error?: string }) => {
     if (!payload?.ok) {
@@ -101,6 +146,21 @@ export default function Premiums() {
       ...patch,
     })
     apply(result)
+  }
+
+  async function payOut() {
+    if (!api || !user) return
+    setBusy(true)
+    setNote(null)
+    try {
+      const result = await api.payPremium({ userId: user.userId, weekOffset })
+      apply(result)
+      setNote(result.ok ? `Премия выдана: ${money(result.total || 0)}` : result.error || 'Не удалось выдать премию')
+    } catch (caught) {
+      setNote(String((caught as Error)?.message || caught))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function publishPanel() {
@@ -265,6 +325,54 @@ export default function Premiums() {
               >
                 + порог
               </button>
+
+              <div className="mt-3 flex items-center gap-2">
+                <span className="text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Сообщение при выдаче</span>
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, payoutTemplate: { ...draft.payoutTemplate, enabled: !draft.payoutTemplate.enabled } })}
+                  className={`ml-auto rounded-[6px] border px-2 py-0.5 text-[8px] font-semibold ${
+                    draft.payoutTemplate.enabled
+                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/80'
+                      : 'border-white/[0.08] text-white/35'
+                  }`}
+                >
+                  {draft.payoutTemplate.enabled ? 'отправляется' : 'выключено'}
+                </button>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                <button type="button" title="Жирный" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('**')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Bold className="size-3" />
+                </button>
+                <button type="button" title="Курсив" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('*')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Italic className="size-3" />
+                </button>
+                <button type="button" title="Подчёркнутый" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('__')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Underline className="size-3" />
+                </button>
+                <button type="button" title="Зачёркнутый" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('~~')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Strikethrough className="size-3" />
+                </button>
+                <button type="button" title="Спойлер" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('||')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <EyeOff className="size-3" />
+                </button>
+                <button type="button" title="Заголовок" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('## ', '', 'Заголовок')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Heading2 className="size-3" />
+                </button>
+                <button type="button" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => insertFormat('[', '](https://)', 'текст ссылки')} className="grid size-6 place-items-center rounded-[6px] border border-white/[0.08] text-white/50 hover:text-white">
+                  <Link2 className="size-3" />
+                </button>
+              </div>
+              <textarea
+                ref={fmtRef}
+                value={draft.payoutTemplate.text}
+                onChange={event => setDraft({ ...draft, payoutTemplate: { ...draft.payoutTemplate, text: event.target.value } })}
+                maxLength={4000}
+                className="fox-input mt-1 min-h-[80px] w-full resize-y rounded-[8px] px-2 py-1.5 text-[10px] leading-relaxed"
+              />
+              <div className="mt-1 text-[8px] text-white/25">
+                {'{ник}'}, {'{сумма}'}, {'{период}'}, {'{сервер}'} — подставятся автоматически.
+              </div>
             </div>
           )}
         </section>
@@ -303,6 +411,21 @@ export default function Premiums() {
                     <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/85">{user.name}</span>
                     <span className="font-mono text-[11px] font-bold text-emerald-200/90">{money(user.total)}</span>
                   </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void payOut()}
+                      disabled={busy || Boolean(report?.issued?.[user.userId]) || user.total <= 0}
+                      className="fox-btn fox-btn-primary flex h-6 items-center px-2.5 text-[8.5px] disabled:opacity-40"
+                    >
+                      {report?.issued?.[user.userId] ? 'Выдано ✓' : 'Выдано'}
+                    </button>
+                    {report?.issued?.[user.userId] && (
+                      <span className="text-[8px] text-white/30">
+                        выдано {new Date(report.issued[user.userId]).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-2 flex flex-col gap-1">
                     {!user.items.length && <div className="text-[8.5px] text-white/30">Начислений нет</div>}
                     {user.items.map(item => (
@@ -337,14 +460,16 @@ export default function Premiums() {
                         {item.shots?.length > 0 && api && (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.shots.slice(0, 6).map(shotId => (
-                              <Shot key={shotId} id={shotId} api={api} />
+                              <Shot key={shotId} id={shotId} api={api} onOpen={setPreview} />
                             ))}
                           </div>
                         )}
                         {item.urls && item.urls.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.urls.slice(0, 6).map(url => (
-                              <img key={url} src={url} alt="" className="h-10 w-14 rounded-[5px] border border-white/[0.08] object-cover" />
+                              <button key={url} type="button" onClick={() => setPreview(url)} className="cursor-zoom-in overflow-hidden rounded-[5px]" title="Открыть">
+                                <img src={url} alt="" className="h-10 w-14 border border-white/[0.08] object-cover transition hover:opacity-80" />
+                              </button>
                             ))}
                           </div>
                         )}
@@ -357,6 +482,30 @@ export default function Premiums() {
           </div>
         </section>
       </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setPreview(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setPreview(null)}
+            className="absolute top-4 right-4 grid size-9 place-items-center rounded-full border border-white/15 bg-black/50 text-white/70 hover:bg-white/10 hover:text-white"
+            aria-label="Закрыть"
+          >
+            <X className="size-4" />
+          </button>
+          <img
+            src={preview}
+            alt="Скриншот"
+            onClick={event => event.stopPropagation()}
+            className="max-h-[92vh] max-w-[94vw] rounded-[12px] border border-white/10 object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   )
 }

@@ -4172,8 +4172,55 @@ async function showMyPremium(interaction) {
 }
 
 function getPremiums(weekOffset = 0) {
+  const guild = currentGuild()
   const report = buildPremiumReport(Number(weekOffset) || 0)
-  return { ok: true, config: premiums.getConfig(), report }
+  const issued = report && guild ? premiums.getIssued(guild.id, report.weekKey) : {}
+  return {
+    ok: true,
+    config: premiums.getConfig(),
+    report: report ? { ...report, issued } : null
+  }
+}
+
+async function payPremium(userId, weekOffset = 0) {
+  if (!client?.isReady()) return { ok: false, error: 'Бот не запущен.' }
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const report = buildPremiumReport(Number(weekOffset) || 0)
+  const entry = report?.users.find(user => String(user.userId) === String(userId))
+  if (!entry) return { ok: false, error: 'Нет начислений для этого человека.' }
+  if (entry.total <= 0) return { ok: false, error: 'Сумма премии — 0.' }
+
+  const config = premiums.getConfig()
+  if (!config.payoutTemplate?.enabled) {
+    return { ok: false, error: 'Сообщение о выплате выключено в настройках премий.' }
+  }
+
+  const member = await guild.members.fetch(String(userId)).catch(() => null)
+  if (!member?.user) return { ok: false, error: 'Участник не найден на сервере.' }
+
+  const text = String(config.payoutTemplate.text || '')
+    .replace(/\{ник\}|\{фио\}/gi, member.displayName || member.user.username || '')
+    .replace(/\{сумма\}|\{премия\}/gi, premiumMoney(entry.total))
+    .replace(/\{период\}|\{неделя\}/gi, report.label)
+    .replace(/\{сервер\}/gi, guild.name)
+
+  try {
+    for (const chunk of splitDmText(text)) {
+      await member.user.send(chunk)
+    }
+  } catch {
+    return { ok: false, error: 'Не удалось отправить ЛС — возможно, у человека закрыты личные сообщения.' }
+  }
+
+  premiums.setIssued(guild.id, report.weekKey, entry.userId)
+  log('info', 'application', `Премия выдана: ${member.user.tag || member.user.id} — ${premiumMoney(entry.total)}`, {
+    guildId: guild.id,
+    total: entry.total,
+    week: report.label
+  })
+  push()
+  return { ok: true, total: entry.total, ...getPremiums(weekOffset) }
 }
 
 function savePremiumConfig(config) {
@@ -4418,6 +4465,7 @@ module.exports = {
   getPremiums,
   savePremiumConfig,
   setPremiumAdjustment,
+  payPremium,
   getStats,
   isRunning,
   waitReady,
