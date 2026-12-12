@@ -14,8 +14,10 @@ import {
 import { bridge, type BotState, type EventReport, type GuildData, type HireRecord } from '../types'
 import {
   WEEK_MS,
+  EVENT_LABELS,
   canonicalEventKey,
   eventLabel,
+  eventRateLabel,
   formatRange,
   hirePoints,
   inRange,
@@ -51,6 +53,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
   const [hiresOpen, setHiresOpen] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
   const [broken, setBroken] = useState<string[]>([])
+  const [ratesOpen, setRatesOpen] = useState(true)
 
   const refresh = useCallback(async () => {
     if (!api) return
@@ -387,6 +390,46 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
               <FolderOpen className="size-3" /> Открыть папку
             </button>
           </div>
+        )}
+      </section>
+
+      <section className="panel p-3">
+        <button
+          type="button"
+          onClick={() => setRatesOpen(open => !open)}
+          className="flex w-full items-center gap-2 text-left"
+        >
+          <Award className="size-3.5 text-amber-300/80" />
+          <h4 className="text-[11px] font-bold">Расценка баллов</h4>
+          <span className="text-[8.5px] text-white/30">используется в расчёте</span>
+          <ChevronDown
+            className={`ml-auto size-3.5 text-white/25 transition-transform ${ratesOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
+        {ratesOpen && (
+          <>
+            <div className="mt-2 grid gap-1 sm:grid-cols-2">
+              {Object.entries(EVENT_LABELS).map(([key, label]) => (
+                <div
+                  key={key}
+                  className="flex items-center gap-2 rounded-[7px] border border-white/[0.05] bg-white/[0.012] px-2 py-1"
+                >
+                  <span className="min-w-0 flex-1 truncate text-[9px] text-white/65">{label}</span>
+                  <span className="shrink-0 font-mono text-[9px] font-bold text-amber-200/85">
+                    {eventRateLabel(key)}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center gap-2 rounded-[7px] border border-white/[0.05] bg-white/[0.012] px-2 py-1">
+                <span className="min-w-0 flex-1 truncate text-[9px] text-white/65">Принятие в семью</span>
+                <span className="shrink-0 font-mono text-[9px] font-bold text-emerald-200/85">15 чел. = 10</span>
+              </div>
+            </div>
+            <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">
+              Победа учитывает участие, когда приложен скриншот победы (6+2 = 8). Принятия: каждые 15 человек — 10
+              баллов, следующие 15 — ещё 10.
+            </div>
+          </>
         )}
       </section>
 
