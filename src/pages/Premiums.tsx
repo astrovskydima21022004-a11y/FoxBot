@@ -171,63 +171,71 @@ export default function Premiums() {
               {ACTIVITIES.map(item => (
                 <label key={item.key} className="flex items-center gap-2 text-[9px] text-white/55">
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={rates[item.key] ?? 0}
-                    onChange={event =>
-                      setDraft(current =>
-                        current ? { ...current, rates: { ...current.rates, [item.key]: Math.max(0, Number(event.target.value) || 0) } } : current
-                      )
-                    }
-                    className="fox-input h-7 w-24 px-2 text-right font-mono text-[9px]"
-                  />
+                  <span className="w-24 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={rates[item.key] ?? 0}
+                      onChange={event =>
+                        setDraft(current =>
+                          current ? { ...current, rates: { ...current.rates, [item.key]: Math.max(0, Number(event.target.value) || 0) } } : current
+                        )
+                      }
+                      className="fox-input h-7 w-full px-2 text-right font-mono text-[9px]"
+                    />
+                  </span>
                 </label>
               ))}
               <label className="mt-1 flex items-center gap-2 text-[9px] text-white/55">
                 <span className="min-w-0 flex-1 truncate">За принятие участника</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.hireRate}
-                  onChange={event => setDraft({ ...draft, hireRate: Math.max(0, Number(event.target.value) || 0) })}
-                  className="fox-input h-7 w-24 px-2 text-right font-mono text-[9px]"
-                />
+                <span className="w-24 shrink-0">
+                  <input
+                    type="number"
+                    min={0}
+                    value={draft.hireRate}
+                    onChange={event => setDraft({ ...draft, hireRate: Math.max(0, Number(event.target.value) || 0) })}
+                    className="fox-input h-7 w-full px-2 text-right font-mono text-[9px]"
+                  />
+                </span>
               </label>
 
               <div className="mt-2 text-[8px] font-semibold tracking-[0.12em] text-white/30 uppercase">Голос за неделю</div>
               {draft.voiceTiers.map((tier, index) => (
                 <div key={index} className="flex items-center gap-1.5">
                   <span className="text-[8.5px] text-white/40">от</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={tier.hours}
-                    onChange={event =>
-                      setDraft({
-                        ...draft,
-                        voiceTiers: draft.voiceTiers.map((item, i) =>
-                          i === index ? { ...item, hours: Math.max(1, Number(event.target.value) || 1) } : item
-                        ),
-                      })
-                    }
-                    className="fox-input h-6 w-14 px-1.5 text-right font-mono text-[9px]"
-                  />
+                  <span className="w-14 shrink-0">
+                    <input
+                      type="number"
+                      min={1}
+                      value={tier.hours}
+                      onChange={event =>
+                        setDraft({
+                          ...draft,
+                          voiceTiers: draft.voiceTiers.map((item, i) =>
+                            i === index ? { ...item, hours: Math.max(1, Number(event.target.value) || 1) } : item
+                          ),
+                        })
+                      }
+                      className="fox-input h-6 w-full px-1.5 text-right font-mono text-[9px]"
+                    />
+                  </span>
                   <span className="text-[8.5px] text-white/40">ч —</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={tier.amount}
-                    onChange={event =>
-                      setDraft({
-                        ...draft,
-                        voiceTiers: draft.voiceTiers.map((item, i) =>
-                          i === index ? { ...item, amount: Math.max(0, Number(event.target.value) || 0) } : item
-                        ),
-                      })
-                    }
-                    className="fox-input h-6 w-20 px-1.5 text-right font-mono text-[9px]"
-                  />
+                  <span className="w-20 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={tier.amount}
+                      onChange={event =>
+                        setDraft({
+                          ...draft,
+                          voiceTiers: draft.voiceTiers.map((item, i) =>
+                            i === index ? { ...item, amount: Math.max(0, Number(event.target.value) || 0) } : item
+                          ),
+                        })
+                      }
+                      className="fox-input h-6 w-full px-1.5 text-right font-mono text-[9px]"
+                    />
+                  </span>
                   <button
                     type="button"
                     onClick={() => setDraft({ ...draft, voiceTiers: draft.voiceTiers.filter((_, i) => i !== index) })}
