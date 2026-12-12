@@ -2305,13 +2305,15 @@ async function showReportModal(interaction, event) {
           .setValue(event.name)
       ),
     new LabelBuilder()
-      .setLabel('Время по скриншоту')
+      .setLabel('Время по скриншоту (ЧЧ:ММ)')
+      .setDescription('Единый формат: 21:30')
       .setTextInputComponent(
         new TextInputBuilder()
           .setCustomId('time')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
-          .setMaxLength(100)
+          .setMaxLength(5)
+          .setPlaceholder('21:30')
       ),
     new LabelBuilder()
       .setLabel('Скриншот участия')
@@ -2402,11 +2404,29 @@ async function sendReportToArchive(guild, report, files = []) {
   return message
 }
 
+function normalizeReportTime(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  const match = /^(\d{1,2})\s*[:.\-\s]?\s*(\d{2})$/.exec(text) || /^(\d{1,2})$/.exec(text)
+  if (!match) return ''
+  const hours = Number(match[1])
+  const minutes = match[2] !== undefined ? Number(match[2]) : 0
+  if (!Number.isInteger(hours) || hours < 0 || hours > 23) return ''
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 59) return ''
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
 async function handleReportSubmit(interaction) {
   const key = interaction.customId.split(':')[2]
   const event = reportEventByKey(key)
   const eventName = interaction.fields.getTextInputValue('event').trim()
-  const time = interaction.fields.getTextInputValue('time').trim()
+  const time = normalizeReportTime(interaction.fields.getTextInputValue('time'))
+  if (!time) {
+    return interaction.reply({
+      content: 'Укажите время в формате ЧЧ:ММ, например 21:30.',
+      ephemeral: true
+    })
+  }
   const participationFile = interaction.fields.getUploadedFiles('participation')?.first()
   const successFile = interaction.fields.getUploadedFiles('success')?.first()
 
@@ -2430,6 +2450,23 @@ async function handleReportSubmit(interaction) {
   await interaction.deferReply({ ephemeral: true })
   const guild = interaction.guild
   if (!guild) return interaction.editReply({ content: 'Сервер не найден.' })
+
+  const todayKey = moscowParts(new Date()).dateKey
+  const eventKey = event?.key || key
+  const duplicate = reportsFor(guild.id).find(report => {
+    if (String(report.eventKey) !== String(eventKey)) return false
+    if (moscowParts(report.createdAt).dateKey !== todayKey) return false
+    return normalizeReportTime(report.time) === time
+  })
+  if (duplicate) {
+    log('info', 'report', `Отклонён дубль: ${eventKey} ${time} · ${interaction.user.tag || interaction.user.username}`, {
+      guildId: guild.id,
+      duplicateId: duplicate.id
+    })
+    return interaction.editReply({
+      content: 'Отчет о данном событии уже отправлен. Ждем от тебя новых отчетов!'
+    })
+  }
 
   const report = {
     id: crypto.randomUUID(),
