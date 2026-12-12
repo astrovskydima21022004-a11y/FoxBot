@@ -38,8 +38,35 @@ function initials(name: string) {
   )
 }
 
-export default function Points(_props: { state: BotState; guild: GuildData }) {
-  const api = bridge()
+function HireShot({ id, url, api, onOpen }: { id: string; url: string; api: NonNullable<ReturnType<typeof bridge>>; onOpen: (value: string) => void }) {
+  const [src, setSrc] = useState<string | null>(url || null)
+  useEffect(() => {
+    let alive = true
+    api
+      .getHireImage(id)
+      .then(result => {
+        if (alive && result?.ok && result.dataUrl) setSrc(result.dataUrl)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [api, id])
+  if (!src) {
+    return (
+      <span className="grid h-12 w-16 place-items-center rounded-[5px] bg-white/[0.04] text-[7.5px] text-white/30">
+        нет фото
+      </span>
+    )
+  }
+  return (
+    <button type="button" onClick={() => onOpen(src)} className="cursor-zoom-in overflow-hidden rounded-[5px]" title="Открыть">
+      <img src={src} alt="" className="h-12 w-16 object-cover transition hover:opacity-80" />
+    </button>
+  )
+}
+
+export default function Points(_props: { state: BotState; guild: GuildData }) {  const api = bridge()
   const [reports, setReports] = useState<EventReport[]>([])
   const [hires, setHires] = useState<HireRecord[]>([])
   const [root, setRoot] = useState('')
@@ -545,13 +572,9 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {weekHires.map(hire => (
                   <div key={hire.id} className="rounded-[8px] border border-white/[0.07] bg-black/20 p-1">
-                    {hire.screenshotUrl ? (
-                      screenshotTile(hire.screenshotUrl, () => setPreview(hire.screenshotUrl))
-                    ) : (
-                      <span className="grid h-12 w-16 place-items-center rounded-[5px] bg-white/[0.04] text-[7.5px] text-white/30">
-                        нет фото
-                      </span>
-                    )}
+                    {api ? (
+                      <HireShot id={hire.id} url={hire.screenshotUrl} api={api} onOpen={setPreview} />
+                    ) : null}
                     <div className="mt-1 max-w-[80px] truncate text-[7.5px] text-white/40">{hire.hireeNick || 'принятый'}</div>
                   </div>
                 ))}

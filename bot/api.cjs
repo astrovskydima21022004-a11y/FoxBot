@@ -115,8 +115,21 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getActivityImage(decodeURIComponent(activityImage[1])))
       }
 
+      const hireImage = pathname.match(/^\/api\/hires\/([^/]+)\/image$/)
+      if (req.method === 'GET' && hireImage) {
+        return sendJson(res, 200, bot.getHireImage(decodeURIComponent(hireImage[1])))
+      }
+
       if (req.method === 'GET' && pathname === '/api/premiums') {
         return sendJson(res, 200, bot.getPremiums(Number(url.searchParams.get('week') || 0)))
+      }
+
+      if (req.method === 'GET' && pathname === '/api/design') {
+        return sendJson(res, 200, bot.getDesign())
+      }
+
+      if (req.method === 'POST' && pathname === '/api/design') {
+        return sendJson(res, 200, normalizeResult(bot.saveDesign(body)))
       }
 
       const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)

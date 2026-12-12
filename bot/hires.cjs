@@ -6,6 +6,7 @@ const path = require('node:path')
 const MAX_HIRES = 5000
 
 let filePath = ''
+let imageDir = ''
 let store = { hires: [], meta: {} }
 let dirty = false
 let flushTimer = null
@@ -27,6 +28,10 @@ function init(dir) {
   if (initialized) return
   initialized = true
   filePath = path.join(dir, 'hires.json')
+  imageDir = path.join(dir, 'hires')
+  try {
+    fs.mkdirSync(imageDir, { recursive: true })
+  } catch {}
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'))
     if (raw && typeof raw === 'object') {
@@ -40,7 +45,7 @@ function init(dir) {
   if (flushTimer.unref) flushTimer.unref()
 }
 
-function addHire(entry) {
+function addHire(entry, imageBuffer = null) {
   const record = {
     id: String(entry.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
     guildId: String(entry.guildId || ''),
@@ -50,7 +55,16 @@ function addHire(entry) {
     createdAt: String(entry.createdAt || new Date().toISOString()),
     channelId: String(entry.channelId || ''),
     messageId: String(entry.messageId || ''),
-    screenshotUrl: String(entry.screenshotUrl || '')
+    screenshotUrl: String(entry.screenshotUrl || ''),
+    file: ''
+  }
+  if (imageBuffer?.length) {
+    try {
+      record.file = `${record.id}.png`
+      fs.writeFileSync(path.join(imageDir, record.file), imageBuffer)
+    } catch {
+      record.file = ''
+    }
   }
   store.hires.push(record)
   if (store.hires.length > MAX_HIRES) store.hires.splice(0, store.hires.length - MAX_HIRES)
@@ -117,4 +131,16 @@ function setMeta(patch) {
   flush()
 }
 
-module.exports = { init, addHire, listHires, stats, daily, getMeta, setMeta, flush }
+function image(id) {
+  const record = store.hires.find(item => item.id === String(id))
+  if (!record) return null
+  const file = record.file || ''
+  if (!file) return null
+  try {
+    return { buffer: fs.readFileSync(path.join(imageDir, file)), mime: 'image/png' }
+  } catch {
+    return null
+  }
+}
+
+module.exports = { init, addHire, listHires, stats, daily, getMeta, setMeta, flush, image }

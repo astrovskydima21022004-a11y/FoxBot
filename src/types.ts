@@ -324,6 +324,9 @@ export type ActivityPayload = {
   records: ActivityRecord[]
 }
 
+export type DesignPanel = { color: string; style: 'primary' | 'secondary' | 'success' | 'danger' }
+export type DesignPayload = { ok: boolean; panels?: Record<string, DesignPanel>; error?: string }
+
 export type PremiumItem = {
   id: string
   kind: 'activity' | 'hires' | 'reports' | 'voice'
@@ -493,6 +496,7 @@ export type FoxBridge = {
   publishMyStatsPanel: () => Promise<ActionResult & { channelId?: string; messageId?: string }>
   getActivity: () => Promise<ActivityPayload>
   getActivityImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
+  getHireImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
   deleteActivity: (id: string) => Promise<ActionResult>
   publishActivityPanel: () => Promise<ActionResult & { channelId?: string }>
   getPremiums: (week?: number) => Promise<PremiumsPayload>
@@ -506,6 +510,8 @@ export type FoxBridge = {
   }) => Promise<PremiumsPayload>
   publishPremiumPanel: () => Promise<ActionResult & { channelId?: string }>
   payPremium: (payload: { userId: string; weekOffset?: number }) => Promise<PremiumsPayload & { total?: number }>
+  getDesign: () => Promise<DesignPayload>
+  saveDesign: (panels: Record<string, DesignPanel>) => Promise<DesignPayload>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

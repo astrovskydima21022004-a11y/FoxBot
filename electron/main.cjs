@@ -35,11 +35,14 @@ const {
   getActivity,
   deleteActivity,
   getActivityImage,
+  getHireImage,
   publishPremiumPanel,
   getPremiums,
   savePremiumConfig,
   setPremiumAdjustment,
   payPremium,
+  getDesign,
+  saveDesign,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -957,8 +960,40 @@ ipcMain.handle('activity:image', async (_event, id) => {
   return getActivityImage(id)
 })
 
-ipcMain.handle('activity:delete', async (_event, id) => {
+ipcMain.handle('hires:image', async (_event, id) => {
   if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/hires/${encodeURIComponent(String(id))}/image`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getHireImage(id)
+})
+
+ipcMain.handle('design:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/design', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getDesign()
+})
+
+ipcMain.handle('design:save', async (_event, config) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/design', { body: config || {} })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return saveDesign(config)
+})
+
+ipcMain.handle('activity:delete', async (_event, id) => {  if (readRemoteConfig()) {
     try {
       return await remoteRequest(`/api/activity/${encodeURIComponent(String(id))}/delete`)
     } catch (error) {
