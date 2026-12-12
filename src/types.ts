@@ -428,6 +428,7 @@ export type FoxBridge = {
   generateReport: (payload: ReportGeneratePayload) => Promise<ReportGenerateResult>
   openPath: (target: string) => Promise<{ ok: boolean; error?: string }>
   deleteReport: (id: string) => Promise<ActionResult>
+  publishMyStatsPanel: () => Promise<ActionResult & { channelId?: string; messageId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

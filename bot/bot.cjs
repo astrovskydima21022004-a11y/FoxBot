@@ -27,6 +27,7 @@ const hires = require('./hires.cjs')
 const departments = require('./departments.cjs')
 const promotions = require('./promotions.cjs')
 const antileak = require('./antileak.cjs')
+const mystats = require('./mystats.cjs')
 
 let client = null
 let emit = () => {}
@@ -1017,6 +1018,7 @@ async function teardown() {
   departments.flush()
   promotions.flush()
   antileak.flush()
+  mystats.flush()
   channelSnapshots.clear()
   const old = client
   client = null
@@ -1038,6 +1040,7 @@ async function startBot(token, onState) {
     departments.init(getDataDir())
     promotions.init(getDataDir())
     antileak.init(getDataDir())
+    mystats.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1464,6 +1467,7 @@ async function startBot(token, onState) {
       if (guild) {
         await ensureApplyPanel(guild).catch(() => {})
         await ensureReportPanel(guild).catch(() => {})
+        await ensureMyStatsPanel(guild).catch(() => {})
       }
       startDigestScheduler()
       push()
@@ -1976,6 +1980,8 @@ async function handleInteraction(interaction) {
       return showDepartmentModal(interaction, String(interaction.customId).split(':')[2] || '')
     }
     if (interaction.customId === 'promo:open') return showPromotionModal(interaction)
+    if (interaction.customId === 'mystats:open') return showMyStats(interaction)
+    if (interaction.customId === 'mystats:refresh') return refreshMyStats(interaction)
     if (interaction.customId.startsWith('report:form:')) {
       const event = reportEventByKey(interaction.customId.split(':')[2])
       if (!event) {
@@ -3284,6 +3290,189 @@ function clearAntiLeakWarnings() {
   }
 }
 
+function normalizeChannelName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-zа-яё0-9]/g, '')
+}
+
+function findMyStatsChannel(guild) {
+  if (!guild) return null
+  return [...guild.channels.cache.values()].find(channel => {
+    if (!channel.isTextBased?.()) return false
+    const name = normalizeChannelName(channel.name)
+    return name.includes('моястатистика') || (name.includes('моя') && name.includes('статистика'))
+  }) || null
+}
+
+function fmtDurationMsk(ms) {
+  const value = Math.max(0, Number(ms) || 0)
+  if (value < 60_000) return value > 0 ? '< 1 мин' : '0 мин'
+  const totalMin = Math.round(value / 60_000)
+  const hours = Math.floor(totalMin / 60)
+  const minutes = totalMin % 60
+  if (hours <= 0) return `${minutes} мин`
+  if (minutes === 0) return `${hours} ч`
+  return `${hours} ч ${minutes} мин`
+}
+
+function fmtDateMsk(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('ru-RU', {
+    timeZone: REPORT_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(date)
+}
+
+function myStatsSnapshot(guild, member) {
+  const now = Date.now()
+  const weekMs = now - 7 * 86_400_000
+  const monthMs = now - 30 * 86_400_000
+
+  const reportCounts = { week: 0, month: 0, all: 0 }
+  for (const report of reportsFor(guild.id)) {
+    if (String(report.userId) !== String(member.id)) continue
+    const time = new Date(report.createdAt).getTime()
+    if (Number.isNaN(time)) continue
+    reportCounts.all += 1
+    if (time >= monthMs) reportCounts.month += 1
+    if (time >= weekMs) reportCounts.week += 1
+  }
+
+  const hireRow = hires.stats(guild.id).find(row => String(row.userId) === String(member.id))
+  const hireCounts = hireRow
+    ? { week: Number(hireRow.week) || 0, month: Number(hireRow.month) || 0, all: Number(hireRow.all) || 0 }
+    : { week: 0, month: 0, all: 0 }
+
+  const statsUser = stats.summarize().users.find(user => user.userId === String(member.id))
+  const voice = statsUser?.voice || { week: 0, month: 0, all: 0 }
+
+  const display = String(member.displayName || '').trim().toLowerCase()
+  const username = String(member.user?.username || '').trim().toLowerCase()
+  const matchedHire = hires
+    .listHires(guild.id)
+    .filter(hire => {
+      const nick = String(hire.hireeNick || '').trim().toLowerCase()
+      if (!nick) return false
+      if ((display && nick === display) || (username && nick === username)) return true
+      return Boolean(display) && (display.includes(nick) || nick.includes(display))
+    })
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0]
+
+  return { reportCounts, hireCounts, voice, acceptedAt: matchedHire?.createdAt || null }
+}
+
+function buildMyStatsEmbed(guild, member) {
+  const snapshot = myStatsSnapshot(guild, member)
+  const joinedAt = member.joinedAt ? fmtDateMsk(member.joinedAt) : '—'
+  const acceptedLine = snapshot.acceptedAt
+    ? `${fmtDateMsk(snapshot.acceptedAt)} · по журналу приёма`
+    : `${joinedAt} · приёма в аудите нет, дата входа на сервер`
+
+  return new EmbedBuilder()
+    .setColor(0x35c26b)
+    .setAuthor({
+      name: member.displayName || member.user?.username || 'Участник',
+      iconURL: member.user?.displayAvatarURL?.({ size: 128 })
+    })
+    .setTitle('Моя статистика')
+    .addFields(
+      { name: 'Дата принятия', value: acceptedLine },
+      {
+        name: 'Отчёты',
+        value: `Неделя: **${snapshot.reportCounts.week}**\nМесяц: **${snapshot.reportCounts.month}**\nВсё время: **${snapshot.reportCounts.all}**`,
+        inline: true
+      },
+      {
+        name: 'Принял людей',
+        value: `Неделя: **${snapshot.hireCounts.week}**\nМесяц: **${snapshot.hireCounts.month}**\nВсё время: **${snapshot.hireCounts.all}**`,
+        inline: true
+      },
+      {
+        name: 'Голосовой чат',
+        value: `Неделя: **${fmtDurationMsk(snapshot.voice.week)}**\nМесяц: **${fmtDurationMsk(snapshot.voice.month)}**\nВсё время: **${fmtDurationMsk(snapshot.voice.all)}**`,
+        inline: true
+      }
+    )
+    .setFooter({
+      text: `FoxBot • данные на ${new Date().toLocaleString('ru-RU', { timeZone: REPORT_TIME_ZONE })}`
+    })
+}
+
+async function showMyStats(interaction) {
+  const member = interaction.member
+  if (!member || !interaction.guild) {
+    return interaction.reply({ content: 'Не удалось определить участника.', ephemeral: true })
+  }
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('mystats:refresh').setLabel('Обновить').setStyle(ButtonStyle.Secondary).setEmoji('🔄')
+  )
+  return interaction.reply({
+    embeds: [buildMyStatsEmbed(interaction.guild, member)],
+    components: [row],
+    ephemeral: true
+  })
+}
+
+async function refreshMyStats(interaction) {
+  const member = interaction.member
+  if (!member || !interaction.guild) return interaction.deferUpdate().catch(() => {})
+  return interaction.update({ embeds: [buildMyStatsEmbed(interaction.guild, member)] })
+}
+
+function myStatsPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0xff3052)
+    .setTitle('Моя статистика')
+    .setDescription(
+      'Нажмите кнопку ниже — бот покажет личную карточку: дата принятия, отчёты, принятые люди и время в голосовом чате за неделю, месяц и всё время.'
+    )
+    .setFooter({ text: 'FoxBot • личная статистика' })
+}
+
+function myStatsPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('mystats:open')
+      .setLabel('Моя статистика')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('📊')
+  )
+}
+
+async function ensureMyStatsPanel(guild) {
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channel = findMyStatsChannel(guild)
+  if (!channel) return { ok: false, error: 'Канал «моя-статистика» не найден.' }
+  const payload = { embeds: [myStatsPanelEmbed()], components: [myStatsPanelRow()] }
+  const saved = mystats.getPanel()
+
+  try {
+    if (saved?.messageId && String(saved.channelId) === String(channel.id)) {
+      const message = await channel.messages.fetch(saved.messageId).catch(() => null)
+      if (message) {
+        await message.edit(payload)
+        return { ok: true, channelId: channel.id, messageId: message.id }
+      }
+    }
+    const message = await channel.send(payload)
+    mystats.setPanel({ channelId: channel.id, messageId: message.id })
+    return { ok: true, channelId: channel.id, messageId: message.id }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function publishMyStatsPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  return ensureMyStatsPanel(guild)
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -3491,6 +3680,7 @@ module.exports = {
   saveAntiLeak,
   clearAntiLeakWarnings,
   deleteReport,
+  publishMyStatsPanel,
   getStats,
   isRunning,
   waitReady,

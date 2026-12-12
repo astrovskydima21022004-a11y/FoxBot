@@ -64,6 +64,22 @@ export default function Statistics({ guild }: { guild: GuildData }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [nowTick, setNowTick] = useState(() => Date.now())
+  const [publishing, setPublishing] = useState(false)
+  const [publishMessage, setPublishMessage] = useState<string | null>(null)
+
+  async function publishMyStats() {
+    if (!api) return
+    setPublishing(true)
+    setPublishMessage(null)
+    try {
+      const result = await api.publishMyStatsPanel()
+      setPublishMessage(result.ok ? 'Панель опубликована в канале «моя-статистика»' : result.error || 'Не удалось опубликовать')
+    } catch (caught) {
+      setPublishMessage(String((caught as Error)?.message || caught))
+    } finally {
+      setPublishing(false)
+    }
+  }
 
   const load = useCallback(async (silent = false) => {
     if (!api) {
@@ -176,14 +192,29 @@ export default function Statistics({ guild }: { guild: GuildData }) {
         </span>
         <button
           type="button"
+          onClick={() => void publishMyStats()}
+          disabled={publishing}
+          className="fox-btn fox-btn-ghost ml-auto flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
+        >
+          {publishing ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          Опубликовать в «моя-статистика»
+        </button>
+        <button
+          type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="fox-btn fox-btn-ghost ml-auto flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
+          className="fox-btn fox-btn-ghost flex h-8 items-center gap-1.5 px-2.5 text-[10px] disabled:opacity-50"
         >
           {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
           Обновить
         </button>
       </div>
+
+      {publishMessage && (
+        <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[10px] text-white/45">
+          {publishMessage}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1 rounded-[9px] border border-white/[0.08] bg-white/[0.02] p-0.5">

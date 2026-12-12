@@ -30,6 +30,7 @@ const {
   saveAntiLeak,
   clearAntiLeakWarnings,
   deleteReport,
+  publishMyStatsPanel,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -912,6 +913,17 @@ ipcMain.handle('reports:open-path', async (_event, targetPath) => {
   if (!target) return { ok: false, error: 'Путь не указан' }
   const error = await shell.openPath(target)
   return error ? { ok: false, error } : { ok: true }
+})
+
+ipcMain.handle('mystats:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/mystats/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishMyStatsPanel()
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

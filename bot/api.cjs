@@ -214,6 +214,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(bot.deleteReport(decodeURIComponent(reportDelete[1]))))
       }
 
+      if (req.method === 'POST' && pathname === '/api/mystats/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishMyStatsPanel()))
+      }
+
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)
       if (req.method === 'POST' && appMatch) {
         const id = decodeURIComponent(appMatch[1])
