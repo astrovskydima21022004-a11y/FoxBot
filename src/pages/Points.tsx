@@ -14,6 +14,8 @@ import {
 import { bridge, type BotState, type EventReport, type GuildData, type HireRecord } from '../types'
 import {
   WEEK_MS,
+  canonicalEventKey,
+  eventLabel,
   formatRange,
   hirePoints,
   inRange,
@@ -98,10 +100,11 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
       { key: string; label: string; unit: number; unitLabel: string; reports: EventReport[]; total: number }
     >()
     for (const report of weekReports) {
-      const unit = pointsForEvent(report.eventKey)
-      const entry = map.get(report.eventKey) || {
-        key: report.eventKey,
-        label: report.eventName || report.eventKey,
+      const canonical = canonicalEventKey(report.eventKey)
+      const unit = pointsForEvent(canonical)
+      const entry = map.get(canonical) || {
+        key: canonical,
+        label: eventLabel(report.eventKey, report.eventName),
         unit,
         unitLabel: String(unit),
         reports: [],
@@ -111,7 +114,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
       if (points > unit) entry.unitLabel = `${unit}+${points - unit}`
       entry.reports.push(report)
       entry.total += points
-      map.set(report.eventKey, entry)
+      map.set(canonical, entry)
     }
     return [...map.values()].sort((a, b) => b.total - a.total)
   }, [weekReports])

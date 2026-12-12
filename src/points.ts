@@ -42,13 +42,6 @@ const SUCCESS_TO_PARTICIPATION: Record<string, string> = {
   city_win: 'city_participation'
 }
 
-export function pointsForReport(report: EventReport) {
-  const base = pointsForEvent(report.eventKey)
-  const pair = SUCCESS_TO_PARTICIPATION[report.eventKey]
-  if (pair && base && report.successUrl) return base + pointsForEvent(pair)
-  return base
-}
-
 export type WeekRange = { start: number; end: number }
 
 export function weekRange(base = Date.now()): WeekRange {
@@ -78,8 +71,57 @@ export function inRange(value: string | number | undefined, range: WeekRange) {
   return !Number.isNaN(time) && time >= range.start && time <= range.end
 }
 
+export const EVENT_LABELS: Record<string, string> = {
+  family_event: 'Крупное семейное мероприятие (ГМП / Похищение)',
+  bizwar_win: 'Победа в бизваре',
+  dangerous_season_win: 'Победа в сезоне «Особо опасные»',
+  recruit_15: 'Принять 15 новых активных участников',
+  raid_success: 'Успешный налёт',
+  raid_participation: 'Участие в налёте',
+  online_20: '20+ онлайна в семье',
+  supply_participation: 'Участие в поставке/ограблении',
+  supply_success: 'Ограбление/отбитие поставки — успех',
+  airdrop_war_participation: 'Участие в войне за AIRDROP',
+  airdrop_war_success: 'Успешное завершение войны за AirDrop',
+  kraz_war_participation: 'Участие в войне за КРАЗ',
+  kraz_war_success: 'Успешно привезли КРАЗ',
+  fsin_capture_participation: 'Участие в захвате ФСИНа',
+  robbery_win: 'Победа в Грабежах',
+  robbery_participation: 'Участие в Грабежах',
+  enterprise_win: 'Победа в предприятиях',
+  enterprise_participation: 'Участие в предприятиях',
+  razboy_win: 'Победа в Разбоях',
+  razboy_participation: 'Участие в Разбоях',
+  capture_success: 'Победа в точках',
+  capture_participation: 'Участие в точках',
+  city_win: 'Победа в Городах',
+  city_participation: 'Участие в Городах'
+}
+
+export const EVENT_ALIASES: Record<string, string> = {
+  atm_participation: 'robbery_participation',
+  atm_success: 'robbery_win'
+}
+
+export function canonicalEventKey(key: string) {
+  const value = String(key || '')
+  return EVENT_ALIASES[value] || value
+}
+
+export function eventLabel(key: string, fallback = '') {
+  return EVENT_LABELS[canonicalEventKey(key)] || fallback || key || 'Событие'
+}
+
 export function pointsForEvent(key: string) {
-  return Number(REPORT_POINTS[key] || 0)
+  return Number(REPORT_POINTS[canonicalEventKey(key)] || 0)
+}
+
+export function pointsForReport(report: EventReport) {
+  const key = canonicalEventKey(report.eventKey)
+  const base = Number(REPORT_POINTS[key] || 0)
+  const pair = SUCCESS_TO_PARTICIPATION[key]
+  if (pair && base && report.successUrl) return base + Number(REPORT_POINTS[pair] || 0)
+  return base
 }
 
 export function reportScreenshots(report: EventReport) {

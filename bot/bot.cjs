@@ -225,9 +225,25 @@ const SUCCESS_TO_PARTICIPATION = {
   city_win: 'city_participation'
 }
 
+const REPORT_EVENT_ALIASES = {
+  atm_participation: 'robbery_participation',
+  atm_success: 'robbery_win'
+}
+
+function canonicalReportKey(key) {
+  const value = String(key || '')
+  return REPORT_EVENT_ALIASES[value] || value
+}
+
+function reportLabel(report) {
+  const key = canonicalReportKey(report?.eventKey)
+  return REPORT_EVENTS.find(event => event.key === key)?.label || report?.eventName || key || 'Событие'
+}
+
 function reportPointsValue(report) {
-  const base = Number(REPORT_POINTS[report?.eventKey] || 0)
-  const pair = SUCCESS_TO_PARTICIPATION[report?.eventKey]
+  const key = canonicalReportKey(report?.eventKey)
+  const base = Number(REPORT_POINTS[key] || 0)
+  const pair = SUCCESS_TO_PARTICIPATION[key]
   if (pair && base && report?.successUrl) return base + Number(REPORT_POINTS[pair] || 0)
   return base
 }
@@ -259,9 +275,10 @@ function buildPointsSummary(guildId) {
     total.month += inMonth ? points : 0
     total.all += points
 
-    const eventEntry = events.get(report.eventKey) || {
-      key: report.eventKey,
-      label: report.eventName || report.eventKey,
+    const eventKey = canonicalReportKey(report.eventKey)
+    const eventEntry = events.get(eventKey) || {
+      key: eventKey,
+      label: reportLabel(report),
       points: { week: 0, month: 0, all: 0 },
       count: { week: 0, month: 0, all: 0 }
     }
@@ -282,7 +299,7 @@ function buildPointsSummary(guildId) {
       userEntry.count[bucket] += 1
     }
 
-    events.set(report.eventKey, eventEntry)
+    events.set(eventKey, eventEntry)
     users.set(userKey, userEntry)
   }
 
@@ -462,7 +479,7 @@ function buildDailyDigestEmbed(guild, dateKey) {
   const embedsList = [...authors.values()].slice(0, 25).map(author => {
     const lines = author.items.slice(0, 8).map(report => {
       const link = reportJumpUrl(guild.id, report)
-      const base = `• ${truncate(report.eventName, 70)} · ${truncate(report.time, 20)}`
+      const base = `• ${truncate(reportLabel(report), 70)} · ${truncate(report.time, 20)}`
       return link ? `${base} · [отчёт](${link})` : base
     })
     if (author.items.length > 8) lines.push(`… и ещё ${author.items.length - 8}`)
@@ -2246,7 +2263,7 @@ async function sendReportToArchive(guild, report, files = []) {
   }
 
   const fields = [
-    { name: '1. Наименование события', value: truncate(report.eventName, 1024) },
+    { name: '1. Наименование события', value: truncate(reportLabel(report), 1024) },
     { name: '2. Время проведения', value: truncate(report.time, 1024) },
     {
       name: '3. Скриншот участия',

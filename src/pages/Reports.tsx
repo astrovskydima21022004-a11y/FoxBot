@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { bridge, type BotState, type EventReport } from '../types'
+import { eventLabel } from '../points'
 
 function fmtDate(value?: string | null) {
   if (!value) return '—'
@@ -195,7 +196,7 @@ function ReportModal({
               <div className="min-w-0 flex-1">
                 <div className="text-[7.5px] tracking-[0.14em] text-white/25 uppercase">Событие</div>
                 <div className="mt-1 text-[14px] leading-snug font-semibold text-white/80">
-                  {report.eventName}
+                      {eventLabel(report.eventKey, report.eventName)}
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-[9px] border border-white/[0.06] bg-black/20 px-2.5 py-1.5">
@@ -258,7 +259,7 @@ export default function Reports({ state }: { state: BotState }) {
     const value = query.trim().toLowerCase()
     if (!value) return reports
     return reports.filter(report =>
-      [report.eventName, report.displayName, report.username, report.time]
+      [eventLabel(report.eventKey, report.eventName), report.displayName, report.username, report.time]
         .join(' ')
         .toLowerCase()
         .includes(value)
@@ -610,7 +611,7 @@ export default function Reports({ state }: { state: BotState }) {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className="truncate text-[10.5px] font-semibold text-white/70">
-                      {report.eventName}
+                  {eventLabel(report.eventKey, report.eventName)}
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-1.5 py-0.5 text-[8px] font-semibold text-emerald-200/70">
                       Отчёт
