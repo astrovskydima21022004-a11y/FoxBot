@@ -345,6 +345,22 @@ function reportsFor(guildId) {
   return [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
 }
 
+function deleteReport(id) {
+  const target = String(id || '')
+  if (!target) return { ok: false, error: 'Отчёт не указан.' }
+  const store = getReportStore()
+  for (const [guildId, list] of Object.entries(store.reports)) {
+    const index = Array.isArray(list) ? list.findIndex(item => item.id === target) : -1
+    if (index === -1) continue
+    list.splice(index, 1)
+    saveReportStore()
+    log('warn', 'report', 'Удалён отчёт (повтор скриншота)', { guildId, reportId: target })
+    push()
+    return { ok: true }
+  }
+  return { ok: false, error: 'Отчёт не найден.' }
+}
+
 function moscowParts(value = new Date()) {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return { dateKey: '', hour: 0, minute: 0 }
@@ -3368,6 +3384,7 @@ module.exports = {
   getAntiLeak,
   saveAntiLeak,
   clearAntiLeakWarnings,
+  deleteReport,
   getStats,
   isRunning,
   waitReady,

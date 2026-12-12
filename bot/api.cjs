@@ -208,6 +208,11 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(bot.clearAntiLeakWarnings()))
       }
 
+      const reportDelete = pathname.match(/^\/api\/reports\/([^/]+)\/delete$/)
+      if (req.method === 'POST' && reportDelete) {
+        return sendJson(res, 200, normalizeResult(bot.deleteReport(decodeURIComponent(reportDelete[1]))))
+      }
+
       const appMatch = pathname.match(/^\/api\/applications\/([^/]+)\/(approve|reject)$/)
       if (req.method === 'POST' && appMatch) {
         const id = decodeURIComponent(appMatch[1])

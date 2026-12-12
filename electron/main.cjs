@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const {
@@ -29,6 +29,7 @@ const {
   getAntiLeak,
   saveAntiLeak,
   clearAntiLeakWarnings,
+  deleteReport,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -757,6 +758,134 @@ ipcMain.handle('antileak:clear', async () => {
     }
   }
   return clearAntiLeakWarnings()
+})
+
+ipcMain.handle('reports:delete', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/reports/${encodeURIComponent(String(id))}/delete`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return deleteReport(id)
+})
+
+const REPORT_SETTINGS_FILE = () => path.join(app.getPath('userData'), 'report-settings.json')
+
+function readReportSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(REPORT_SETTINGS_FILE(), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+function saveReportSettings(patch) {
+  const next = { ...readReportSettings(), ...(patch || {}) }
+  try {
+    fs.writeFileSync(REPORT_SETTINGS_FILE(), JSON.stringify(next), 'utf8')
+  } catch {}
+  return next
+}
+
+function safeFileName(value, fallback = 'файл') {
+  const text = String(value || '')
+    .replace(/[\\/:*?"<>|\r\n]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120)
+  return text || fallback
+}
+
+function extensionFromUrl(url) {
+  try {
+    const pathname = new URL(url).pathname
+    const match = /\.([a-zA-Z0-9]{2,5})$/.exec(pathname)
+    if (match) return `.${match[1].toLowerCase()}`
+  } catch {}
+  return '.jpg'
+}
+
+async function downloadTo(folder, item, index, seen) {
+  const url = String(item?.url || '')
+  if (!/^https?:\/\//i.test(url)) return false
+  if (seen.has(url)) return false
+  seen.add(url)
+  const response = await fetch(url, { redirect: 'follow' }).catch(() => null)
+  if (!response || !response.ok) return false
+  const buffer = Buffer.from(await response.arrayBuffer())
+  if (!buffer.length) return false
+  const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'скриншот', 'скриншот')}${extensionFromUrl(url)}`
+  fs.writeFileSync(path.join(folder, name), buffer)
+  return true
+}
+
+ipcMain.handle('reports:root:get', async () => {
+  const settings = readReportSettings()
+  return { ok: true, root: String(settings.root || '') }
+})
+
+ipcMain.handle('reports:root:pick', async () => {
+  const window = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null
+  const result = await dialog.showOpenDialog(window, {
+    title: 'Папка для отчётов',
+    properties: ['openDirectory', 'createDirectory']
+  })
+  if (result.canceled || !result.filePaths?.length) return { ok: false, error: 'Отменено' }
+  const root = result.filePaths[0]
+  saveReportSettings({ root })
+  return { ok: true, root }
+})
+
+ipcMain.handle('reports:generate', async (_event, payload) => {
+  try {
+    const root = String(payload?.root || '').trim()
+    if (!root) return { ok: false, error: 'Не выбрана папка для отчётов.' }
+    const target = path.join(root, safeFileName(payload?.weekLabel || 'Отчет'))
+    fs.mkdirSync(target, { recursive: true })
+    let saved = 0
+    let skipped = 0
+
+    const groups = Array.isArray(payload?.groups) ? payload.groups : []
+    for (const group of groups) {
+      const items = Array.isArray(group?.items) ? group.items : []
+      if (!items.length) continue
+      const folder = path.join(target, safeFileName(group?.folder || group?.label || 'Событие'))
+      fs.mkdirSync(folder, { recursive: true })
+      const seen = new Set()
+      let index = 0
+      for (const item of items) {
+        index += 1
+        if (await downloadTo(folder, item, index, seen)) saved += 1
+        else skipped += 1
+      }
+    }
+
+    const hiresItems = Array.isArray(payload?.hiresItems) ? payload.hiresItems : []
+    if (payload?.hiresFolder && hiresItems.length) {
+      const folder = path.join(target, safeFileName(payload.hiresFolder))
+      fs.mkdirSync(folder, { recursive: true })
+      const seen = new Set()
+      let index = 0
+      for (const item of hiresItems) {
+        index += 1
+        if (await downloadTo(folder, item, index, seen)) saved += 1
+        else skipped += 1
+      }
+    }
+
+    return { ok: true, path: target, saved, skipped }
+  } catch (error) {
+    return { ok: false, error: String(error?.message || error) }
+  }
+})
+
+ipcMain.handle('reports:open-path', async (_event, targetPath) => {
+  const target = String(targetPath || '')
+  if (!target) return { ok: false, error: 'Путь не указан' }
+  const error = await shell.openPath(target)
+  return error ? { ok: false, error } : { ok: true }
 })
 
 ipcMain.handle('app:open-external', async (_event, url) => {

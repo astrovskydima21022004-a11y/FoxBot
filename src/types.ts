@@ -299,6 +299,30 @@ export type EventReport = {
   messageId?: string | null
 }
 
+export type ReportScreenshotItem = { url: string; name: string }
+
+export type ReportGenerateGroup = {
+  label: string
+  folder: string
+  items: ReportScreenshotItem[]
+}
+
+export type ReportGeneratePayload = {
+  root: string
+  weekLabel: string
+  groups: ReportGenerateGroup[]
+  hiresFolder?: string
+  hiresItems?: ReportScreenshotItem[]
+}
+
+export type ReportGenerateResult = {
+  ok: boolean
+  path?: string
+  saved?: number
+  skipped?: number
+  error?: string
+}
+
 export type GuildData = {
   id: string
   name: string
@@ -399,6 +423,11 @@ export type FoxBridge = {
   getAntiLeak: () => Promise<AntiLeakPayload>
   saveAntiLeak: (config: Partial<AntiLeakConfig>) => Promise<AntiLeakPayload>
   clearAntiLeakWarnings: () => Promise<ActionResult>
+  getReportRoot: () => Promise<{ ok: boolean; root?: string; error?: string }>
+  pickReportRoot: () => Promise<{ ok: boolean; root?: string; error?: string }>
+  generateReport: (payload: ReportGeneratePayload) => Promise<ReportGenerateResult>
+  openPath: (target: string) => Promise<{ ok: boolean; error?: string }>
+  deleteReport: (id: string) => Promise<ActionResult>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>
