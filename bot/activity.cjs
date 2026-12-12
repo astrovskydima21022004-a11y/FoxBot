@@ -60,6 +60,7 @@ function add({ guildId, userId, username, displayName, key, label, buffer, ext }
     displayName: String(displayName || '').slice(0, 120),
     key: String(key || ''),
     label: String(label || '').slice(0, 120),
+    file,
     mime: extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : `image/${extension}`,
     size: buffer.length,
     createdAt: new Date().toISOString()
@@ -96,13 +97,31 @@ function userCounts(guildId, userId) {
   return result
 }
 
+function resolveFile(record) {
+  if (!record) return ''
+  if (record.file) return record.file
+  try {
+    const name = fs.readdirSync(imageDir).find(item => item.startsWith(`${record.id}.`))
+    if (name) {
+      record.file = name
+      dirty = true
+      flush()
+      return name
+    }
+  } catch {}
+  return ''
+}
+
 function remove(id) {
   const index = store.records.findIndex(item => item.id === String(id))
   if (index === -1) return false
   const [record] = store.records.splice(index, 1)
-  try {
-    fs.unlinkSync(path.join(imageDir, record.file))
-  } catch {}
+  const file = resolveFile(record)
+  if (file) {
+    try {
+      fs.unlinkSync(path.join(imageDir, file))
+    } catch {}
+  }
   dirty = true
   flush()
   return true
@@ -111,8 +130,10 @@ function remove(id) {
 function image(id) {
   const record = store.records.find(item => item.id === String(id))
   if (!record) return null
+  const file = resolveFile(record)
+  if (!file) return null
   try {
-    const buffer = fs.readFileSync(path.join(imageDir, record.file))
+    const buffer = fs.readFileSync(path.join(imageDir, file))
     return { buffer, mime: record.mime || 'image/png' }
   } catch {
     return null
