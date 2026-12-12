@@ -149,8 +149,6 @@ const REPORT_EVENTS = [
     name: 'Принять 15 новых активных участников (скриншот принятия в чате)',
     label: 'Принять 15 новых активных участников'
   },
-  { key: 'capture_success', group: 'family', name: 'Успешный захват', label: 'Успешный захват' },
-  { key: 'capture_participation', group: 'family', name: 'Участие в захвате', label: 'Участие в захвате' },
   { key: 'raid_success', group: 'family', name: 'Успешный налёт', label: 'Успешный налёт' },
   { key: 'raid_participation', group: 'family', name: 'Участие в налёте', label: 'Участие в налёте' },
   {
@@ -176,20 +174,16 @@ const REPORT_EVENTS = [
   { key: 'kraz_war_participation', group: 'events', name: 'Участие в войне за КРАЗ', label: 'Участие в войне за КРАЗ' },
   { key: 'kraz_war_success', group: 'events', name: 'Успешно привезли КРАЗ', label: 'Успешно привезли КРАЗ' },
   { key: 'fsin_capture_participation', group: 'events', name: 'Участие в захвате ФСИНа', label: 'Участие в захвате ФСИНа' },
-  { key: 'lombard_participation', group: 'events', name: 'Участие в событии ломбард', label: 'Участие в событии ломбард' },
-  { key: 'lombard_success', group: 'events', name: 'Успешное событие ломбард', label: 'Успешное событие ломбард' },
-  { key: 'atm_participation', group: 'events', name: 'Участие в событии банкомат', label: 'Участие в событии банкомат' },
-  { key: 'atm_success', group: 'events', name: 'Успешное событие банкомат', label: 'Успешное событие банкомат' },
-  { key: 'ammo_participation', group: 'events', name: 'Участие в событии Аммунация', label: 'Участие в событии Аммунация' },
-  { key: 'ammo_success', group: 'events', name: 'Успешное событие Аммунация', label: 'Успешное событие Аммунация' },
-  { key: 'farm_win', group: 'events', name: 'Победа в событии ферма', label: 'Победа в событии ферма' },
-  { key: 'sheremetyevo_win', group: 'events', name: 'Победа в событии Шереметьево', label: 'Победа в событии Шереметьево' },
-  { key: 'robbery_participation', group: 'events', name: 'Участие в событии Грабеж', label: 'Участие в событии Грабеж' },
-  { key: 'robbery_win', group: 'events', name: 'Победа в событии Грабеж', label: 'Победа в событии Грабеж' },
-  { key: 'enterprise_participation', group: 'events', name: 'Участие в событии Предприятие', label: 'Участие в событии Предприятие' },
-  { key: 'enterprise_win', group: 'events', name: 'Победа в событии Предприятие', label: 'Победа в событии Предприятие' },
-  { key: 'razboy_participation', group: 'events', name: 'Участие в событии Разбой', label: 'Участие в событии Разбой' },
-  { key: 'razboy_win', group: 'events', name: 'Победа в событии Разбой', label: 'Победа в событии Разбой' }
+  { key: 'robbery_win', group: 'events', name: 'Победа в Грабежах', label: 'Победа в Грабежах' },
+  { key: 'robbery_participation', group: 'events', name: 'Участие в Грабежах', label: 'Участие в Грабежах' },
+  { key: 'enterprise_win', group: 'events', name: 'Победа в предприятиях', label: 'Победа в предприятиях' },
+  { key: 'enterprise_participation', group: 'events', name: 'Участие в предприятиях', label: 'Участие в предприятиях' },
+  { key: 'razboy_win', group: 'events', name: 'Победа в Разбоях', label: 'Победа в Разбоях' },
+  { key: 'razboy_participation', group: 'events', name: 'Участие в Разбоях', label: 'Участие в Разбоях' },
+  { key: 'capture_success', group: 'events', name: 'Победа в точках', label: 'Победа в точках' },
+  { key: 'capture_participation', group: 'events', name: 'Участие в точках', label: 'Участие в точках' },
+  { key: 'city_win', group: 'events', name: 'Победа в Городах', label: 'Победа в Городах' },
+  { key: 'city_participation', group: 'events', name: 'Участие в Городах', label: 'Участие в Городах' }
 ]
 
 const REPORT_POINTS = {
@@ -197,8 +191,6 @@ const REPORT_POINTS = {
   bizwar_win: 10,
   dangerous_season_win: 200,
   recruit_15: 10,
-  capture_success: 6,
-  capture_participation: 2,
   raid_success: 5,
   raid_participation: 2,
   online_20: 10,
@@ -214,7 +206,30 @@ const REPORT_POINTS = {
   enterprise_participation: 2,
   enterprise_win: 6,
   razboy_participation: 2,
-  razboy_win: 6
+  razboy_win: 6,
+  capture_success: 6,
+  capture_participation: 2,
+  city_win: 6,
+  city_participation: 2
+}
+
+const SUCCESS_TO_PARTICIPATION = {
+  capture_success: 'capture_participation',
+  raid_success: 'raid_participation',
+  supply_success: 'supply_participation',
+  airdrop_war_success: 'airdrop_war_participation',
+  kraz_war_success: 'kraz_war_participation',
+  robbery_win: 'robbery_participation',
+  enterprise_win: 'enterprise_participation',
+  razboy_win: 'razboy_participation',
+  city_win: 'city_participation'
+}
+
+function reportPointsValue(report) {
+  const base = Number(REPORT_POINTS[report?.eventKey] || 0)
+  const pair = SUCCESS_TO_PARTICIPATION[report?.eventKey]
+  if (pair && base && report?.successUrl) return base + Number(REPORT_POINTS[pair] || 0)
+  return base
 }
 
 function buildPointsSummary(guildId) {
@@ -233,7 +248,7 @@ function buildPointsSummary(guildId) {
   const users = new Map()
 
   for (const report of reports) {
-    const points = Number(REPORT_POINTS[report.eventKey] || 0)
+    const points = reportPointsValue(report)
     if (!points) continue
     const time = new Date(report.createdAt).getTime()
     if (Number.isNaN(time)) continue

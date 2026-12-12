@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Trash2,
   UserCheck,
+  X,
 } from 'lucide-react'
 import { bridge, type BotState, type EventReport, type GuildData, type HireRecord } from '../types'
 import {
@@ -17,6 +18,7 @@ import {
   hirePoints,
   inRange,
   pointsForEvent,
+  pointsForReport,
   reportScreenshots,
   weekRange,
 } from '../points'
@@ -45,6 +47,8 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [hiresOpen, setHiresOpen] = useState(false)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [broken, setBroken] = useState<string[]>([])
 
   const refresh = useCallback(async () => {
     if (!api) return
@@ -70,6 +74,15 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    if (!preview) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview])
+
   const range = useMemo(() => weekRange(Date.now() - weekOffset * WEEK_MS), [weekOffset])
   const rangeLabel = formatRange(range)
 
@@ -80,19 +93,27 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
   const weekHires = useMemo(() => hires.filter(hire => inRange(hire.createdAt, range)), [hires, range])
 
   const groups = useMemo(() => {
-    const map = new Map<string, { key: string; label: string; unit: number; reports: EventReport[] }>()
+    const map = new Map<
+      string,
+      { key: string; label: string; unit: number; unitLabel: string; reports: EventReport[]; total: number }
+    >()
     for (const report of weekReports) {
       const unit = pointsForEvent(report.eventKey)
       const entry = map.get(report.eventKey) || {
         key: report.eventKey,
         label: report.eventName || report.eventKey,
         unit,
+        unitLabel: String(unit),
         reports: [],
+        total: 0,
       }
+      const points = pointsForReport(report)
+      if (points > unit) entry.unitLabel = `${unit}+${points - unit}`
       entry.reports.push(report)
+      entry.total += points
       map.set(report.eventKey, entry)
     }
-    return [...map.values()].sort((a, b) => b.unit * b.reports.length - a.unit * a.reports.length)
+    return [...map.values()].sort((a, b) => b.total - a.total)
   }, [weekReports])
 
   const duplicateIds = useMemo(() => {
@@ -107,7 +128,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
     return duplicates
   }, [weekReports])
 
-  const reportsTotal = groups.reduce((sum, group) => sum + group.unit * group.reports.length, 0)
+  const reportsTotal = groups.reduce((sum, group) => sum + group.total, 0)
   const hireTotal = hirePoints(weekHires.length)
   const total = reportsTotal + hireTotal
   const reportsCount = weekReports.length
@@ -117,7 +138,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
     for (const report of weekReports) {
       const key = report.userId || report.username || '—'
       const entry = map.get(key) || { name: report.displayName || report.username || '—', points: 0, reports: 0 }
-      entry.points += pointsForEvent(report.eventKey)
+      entry.points += pointsForReport(report)
       entry.reports += 1
       map.set(key, entry)
     }
@@ -155,6 +176,12 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
 
   async function removeReport(report: EventReport) {
     if (!api || deleting) return
+    const confirmed = window.confirm(
+      `Удалить отчёт «${report.eventName || report.eventKey}» от ${
+        report.displayName || report.username || 'участника'
+      }? Баллы пересчитаются.`
+    )
+    if (!confirmed) return
     setDeleting(report.id)
     setError(null)
     try {
@@ -187,7 +214,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
         weekLabel: `Отчет за ${rangeLabel}`,
         groups: groups.map(group => ({
           label: group.label,
-          folder: `${group.label} (${group.unit} баллов)`,
+          folder: `${group.label} (${group.unitLabel} баллов)`,
           items: group.reports.flatMap((report, index) => {
             const name = `${report.displayName || report.username || 'участник'}-${index + 1}`
             const list: Array<{ url: string; name: string }> = []
@@ -215,6 +242,42 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
     } finally {
       setGenerating(false)
     }
+  }
+
+  function markBroken(url: string) {
+    setBroken(current => (current.includes(url) ? current : [...current, url]))
+  }
+
+  function screenshotTile(url: string, onOpen: () => void) {
+    if (broken.includes(url)) {
+      return (
+        <span
+          key={url}
+          className="grid h-12 w-16 place-items-center rounded-[5px] bg-white/[0.04] text-center text-[6.5px] leading-tight text-white/30"
+        >
+          скриншот
+          <br />
+          недоступен
+        </span>
+      )
+    }
+    return (
+      <button
+        key={url}
+        type="button"
+        onClick={onOpen}
+        className="cursor-zoom-in overflow-hidden rounded-[5px]"
+        title="Открыть скриншот"
+      >
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          onError={() => markBroken(url)}
+          className="h-12 w-16 object-cover transition hover:opacity-80"
+        />
+      </button>
+    )
   }
 
   return (
@@ -300,7 +363,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
           <button
             type="button"
             onClick={() => void generate()}
-            disabled={generating || !root || !groups.length && !weekHires.length}
+            disabled={generating || !root || (!groups.length && !weekHires.length)}
             className="fox-btn fox-btn-primary flex h-7 items-center gap-1 px-2.5 text-[9px] disabled:opacity-40"
           >
             {generating ? <Loader2 className="size-3 animate-spin" /> : <Award className="size-3" />}
@@ -329,7 +392,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
           <div className="flex items-center gap-2 px-1">
             <Award className="size-3.5 text-amber-300/80" />
             <h4 className="text-[11px] font-bold">События недели</h4>
-            <span className="ml-auto text-[8.5px] text-white/30">нажмите, чтобы увидеть скриншоты</span>
+            <span className="ml-auto text-[8.5px] text-white/30">откройте событие, чтобы удалить отчёт</span>
           </div>
 
           <div className="mt-2 flex max-h-[440px] flex-col gap-1.5 overflow-y-auto pr-1">
@@ -349,10 +412,10 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
                   >
                     <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/80">{group.label}</span>
                     <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[8px] text-white/45">
-                      {group.unit} × {group.reports.length}
+                      {group.unitLabel} × {group.reports.length}
                     </span>
                     <span className="w-10 shrink-0 text-right font-mono text-[10.5px] font-bold text-amber-200/90">
-                      {group.unit * group.reports.length}
+                      {group.total}
                     </span>
                     <ChevronDown className={`size-3.5 shrink-0 text-white/25 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
@@ -370,15 +433,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
                             }`}
                           >
                             <div className="flex gap-1">
-                              {screenshots.map(url => (
-                                <img
-                                  key={url}
-                                  src={url}
-                                  alt=""
-                                  loading="lazy"
-                                  className="h-12 w-16 rounded-[5px] object-cover"
-                                />
-                              ))}
+                              {screenshots.map(url => screenshotTile(url, () => setPreview(url)))}
                               {!screenshots.length && (
                                 <span className="grid h-12 w-16 place-items-center rounded-[5px] bg-white/[0.04] text-[7.5px] text-white/30">
                                   нет фото
@@ -393,16 +448,14 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
                                   {initials(report.displayName || report.username || '?')}
                                 </span>
                               )}
-                              <span className="max-w-[92px] truncate">{report.displayName || report.username}</span>
+                              <span className="max-w-[80px] truncate">{report.displayName || report.username}</span>
                               {duplicate && <span className="font-semibold text-rose-300/90">дубль</span>}
-                            </div>
-                            {duplicate && (
                               <button
                                 type="button"
                                 onClick={() => void removeReport(report)}
                                 disabled={deleting === report.id}
-                                className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-rose-300/40 bg-rose-500 text-white transition hover:bg-rose-400 disabled:opacity-50"
-                                title="Удалить дубль — баллы пересчитаются"
+                                className="ml-auto text-white/25 transition hover:text-rose-300 disabled:opacity-50"
+                                title="Удалить отчёт — баллы пересчитаются"
                               >
                                 {deleting === report.id ? (
                                   <Loader2 className="size-2.5 animate-spin" />
@@ -410,7 +463,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
                                   <Trash2 className="size-2.5" />
                                 )}
                               </button>
-                            )}
+                            </div>
                           </div>
                         )
                       })}
@@ -447,7 +500,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
                 {weekHires.map(hire => (
                   <div key={hire.id} className="rounded-[8px] border border-white/[0.07] bg-black/20 p-1">
                     {hire.screenshotUrl ? (
-                      <img src={hire.screenshotUrl} alt="" loading="lazy" className="h-12 w-16 rounded-[5px] object-cover" />
+                      screenshotTile(hire.screenshotUrl, () => setPreview(hire.screenshotUrl))
                     ) : (
                       <span className="grid h-12 w-16 place-items-center rounded-[5px] bg-white/[0.04] text-[7.5px] text-white/30">
                         нет фото
@@ -480,6 +533,30 @@ export default function Points(_props: { state: BotState; guild: GuildData }) {
           </section>
         </div>
       </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setPreview(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setPreview(null)}
+            className="absolute top-4 right-4 grid size-9 place-items-center rounded-full border border-white/15 bg-black/50 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            aria-label="Закрыть"
+          >
+            <X className="size-4" />
+          </button>
+          <img
+            src={preview}
+            alt="Скриншот события"
+            onClick={event => event.stopPropagation()}
+            className="max-h-[92vh] max-w-[94vw] rounded-[12px] border border-white/10 object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   )
 }

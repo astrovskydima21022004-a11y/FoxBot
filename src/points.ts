@@ -8,8 +8,6 @@ export const REPORT_POINTS: Record<string, number> = {
   bizwar_win: 10,
   dangerous_season_win: 200,
   recruit_15: 10,
-  capture_success: 6,
-  capture_participation: 2,
   raid_success: 5,
   raid_participation: 2,
   online_20: 10,
@@ -25,7 +23,30 @@ export const REPORT_POINTS: Record<string, number> = {
   enterprise_participation: 2,
   enterprise_win: 6,
   razboy_participation: 2,
-  razboy_win: 6
+  razboy_win: 6,
+  capture_success: 6,
+  capture_participation: 2,
+  city_win: 6,
+  city_participation: 2
+}
+
+const SUCCESS_TO_PARTICIPATION: Record<string, string> = {
+  capture_success: 'capture_participation',
+  raid_success: 'raid_participation',
+  supply_success: 'supply_participation',
+  airdrop_war_success: 'airdrop_war_participation',
+  kraz_war_success: 'kraz_war_participation',
+  robbery_win: 'robbery_participation',
+  enterprise_win: 'enterprise_participation',
+  razboy_win: 'razboy_participation',
+  city_win: 'city_participation'
+}
+
+export function pointsForReport(report: EventReport) {
+  const base = pointsForEvent(report.eventKey)
+  const pair = SUCCESS_TO_PARTICIPATION[report.eventKey]
+  if (pair && base && report.successUrl) return base + pointsForEvent(pair)
+  return base
 }
 
 export type WeekRange = { start: number; end: number }
