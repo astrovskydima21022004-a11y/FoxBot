@@ -411,6 +411,7 @@ function reportsFor(guildId) {
 function deleteReport(id) {
   const target = String(id || '')
   if (!target) return { ok: false, error: 'Отчёт не указан.' }
+  reportStoreCache = null
   const store = getReportStore()
   for (const [guildId, list] of Object.entries(store.reports)) {
     const index = Array.isArray(list) ? list.findIndex(item => item.id === target) : -1
