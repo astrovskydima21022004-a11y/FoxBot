@@ -327,8 +327,24 @@ export type ActivityPayload = {
   records: ActivityRecord[]
 }
 
-export type DesignPanel = { color: string; style: 'primary' | 'secondary' | 'success' | 'danger' }
+export type DesignPanel = { color: string; style: 'primary' | 'secondary' | 'success' | 'danger' | 'keep' }
 export type DesignPayload = { ok: boolean; panels?: Record<string, DesignPanel>; error?: string }
+
+export type SupportRecord = {
+  id: string
+  guildId: string
+  userId: string
+  username: string
+  displayName: string
+  type: 'bug' | 'idea'
+  title: string
+  text: string
+  createdAt: string
+  status: 'new' | 'resolved'
+  hasImage?: boolean
+}
+
+export type SupportPayload = { ok: boolean; records?: SupportRecord[]; error?: string }
 
 export type PremiumItem = {
   id: string
@@ -517,6 +533,11 @@ export type FoxBridge = {
   payPremium: (payload: { userId: string; weekOffset?: number }) => Promise<PremiumsPayload & { total?: number }>
   getDesign: () => Promise<DesignPayload>
   saveDesign: (panels: Record<string, DesignPanel>) => Promise<DesignPayload>
+  getSupport: () => Promise<SupportPayload>
+  getSupportImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
+  setSupportStatus: (id: string, status: 'new' | 'resolved') => Promise<ActionResult>
+  deleteSupport: (id: string) => Promise<ActionResult>
+  publishSupportPanel: () => Promise<ActionResult & { channelId?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

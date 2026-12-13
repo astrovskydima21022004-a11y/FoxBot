@@ -46,6 +46,11 @@ const {
   payPremium,
   getDesign,
   saveDesign,
+  getSupport,
+  getSupportImage,
+  setSupportStatus,
+  deleteSupport,
+  publishSupportPanel,
   getStats,
   isRunning
 } = require('./bot.cjs')
@@ -1049,6 +1054,63 @@ ipcMain.handle('hires:image', async (_event, id) => {
     }
   }
   return getHireImage(id)
+})
+
+ipcMain.handle('support:get', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/support', { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error), records: [] }
+    }
+  }
+  return getSupport()
+})
+
+ipcMain.handle('support:image', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/support/${encodeURIComponent(String(id))}/image`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getSupportImage(id)
+})
+
+ipcMain.handle('support:status', async (_event, id, status) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/support/${encodeURIComponent(String(id))}/status`, {
+        body: { status: String(status || 'new') }
+      })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return setSupportStatus(id, status)
+})
+
+ipcMain.handle('support:delete', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/support/${encodeURIComponent(String(id))}/delete`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return deleteSupport(id)
+})
+
+ipcMain.handle('support:panel:publish', async () => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest('/api/support/panel/publish')
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return publishSupportPanel()
 })
 
 ipcMain.handle('design:get', async () => {

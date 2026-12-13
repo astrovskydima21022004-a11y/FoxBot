@@ -138,8 +138,31 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getDesign())
       }
 
+      if (req.method === 'GET' && pathname === '/api/support') {
+        return sendJson(res, 200, bot.getSupport())
+      }
+
+      const supportImage = pathname.match(/^\/api\/support\/([^/]+)\/image$/)
+      if (req.method === 'GET' && supportImage) {
+        return sendJson(res, 200, bot.getSupportImage(decodeURIComponent(supportImage[1])))
+      }
+
       if (req.method === 'POST' && pathname === '/api/design') {
         return sendJson(res, 200, normalizeResult(bot.saveDesign(body)))
+      }
+
+      if (req.method === 'POST' && pathname === '/api/support/panel/publish') {
+        return sendJson(res, 200, normalizeResult(await bot.publishSupportPanel()))
+      }
+
+      const supportStatus = pathname.match(/^\/api\/support\/([^/]+)\/status$/)
+      if (req.method === 'POST' && supportStatus) {
+        return sendJson(res, 200, normalizeResult(bot.setSupportStatus(decodeURIComponent(supportStatus[1]), body.status)))
+      }
+
+      const supportDelete = pathname.match(/^\/api\/support\/([^/]+)\/delete$/)
+      if (req.method === 'POST' && supportDelete) {
+        return sendJson(res, 200, normalizeResult(bot.deleteSupport(decodeURIComponent(supportDelete[1]))))
       }
 
       const promoShot = pathname.match(/^\/api\/promotions\/([^/]+)\/screenshot$/)

@@ -31,7 +31,7 @@ function normalize(input) {
     const color = String(item.color || '').trim()
     panels[id] = {
       color: /^#?[0-9a-f]{6}$/i.test(color) ? (color.startsWith('#') ? color : `#${color}`).toLowerCase() : '',
-      style: ['primary', 'secondary', 'success', 'danger'].includes(item.style) ? item.style : 'primary'
+      style: ['primary', 'secondary', 'success', 'danger', 'keep'].includes(item.style) ? item.style : 'keep'
     }
   }
   return { panels }
@@ -63,7 +63,7 @@ function saveConfig(input) {
 }
 
 function getPanel(id) {
-  return getConfig().panels[id] || { color: '', style: 'primary' }
+  return getConfig().panels[id] || { color: '', style: 'keep' }
 }
 
 module.exports = { init, flush, getConfig, saveConfig, getPanel, PANELS }

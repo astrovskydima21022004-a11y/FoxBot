@@ -35,7 +35,7 @@ import {
   ClipboardCheck,
   TrendingUp,
 } from 'lucide-react'
-import { Award, Wallet, Palette } from 'lucide-react'
+import { Award, Wallet, Palette, LifeBuoy } from 'lucide-react'
 import { bridge, EMPTY_STATE, type AntiLeakConfig, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
@@ -48,10 +48,11 @@ import Points from './pages/Points'
 import ActivityPage from './pages/Activity'
 import Premiums from './pages/Premiums'
 import Design from './pages/Design'
+import Support from './pages/Support'
 import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'activity' | 'premiums' | 'design' | 'hires' | 'departments' | 'promotions' | 'logs'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'activity' | 'premiums' | 'design' | 'support' | 'hires' | 'departments' | 'promotions' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -69,6 +70,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'activity', label: 'Активность членов', hint: 'Скриншоты участия из «моя-активность»', icon: ActivityGlyph },
   { id: 'premiums', label: 'Премии', hint: 'Ставки премий и список на выплату', icon: Wallet },
   { id: 'design', label: 'Дизайн', hint: 'Цвета и стиль кнопок панелей', icon: Palette },
+  { id: 'support', label: 'Поддержка', hint: 'Обращения из «Техническая поддержка»', icon: LifeBuoy },
   { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
 ]
 
@@ -1556,6 +1558,7 @@ export default function App() {
                   {tab === 'activity' && <ActivityPage guild={guild} />}
                   {tab === 'premiums' && <Premiums />}
                   {tab === 'design' && <Design />}
+                  {tab === 'support' && <Support guild={guild} />}
                   {tab === 'logs' && <Logs state={state} />}
                 </div>
               )}

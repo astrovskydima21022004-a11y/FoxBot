@@ -16,6 +16,7 @@ const PANELS: Array<{ id: string; label: string }> = [
 const COLORS = ['#ff3052', '#ff7a45', '#f0b429', '#35c26b', '#4dd4e0', '#7aa2ff', '#c084fc', '#ff69b4']
 const STYLES: Array<{ id: DesignPanel['style']; label: string; className: string }> = [
   { id: 'primary', label: 'Синяя', className: 'bg-[#5865f2]' },
+  { id: 'keep', label: 'Как в боте', className: 'bg-[#3a3b41]' },
   { id: 'secondary', label: 'Серая', className: 'bg-[#4e5058]' },
   { id: 'success', label: 'Зелёная', className: 'bg-[#248046]' },
   { id: 'danger', label: 'Красная', className: 'bg-[#da373c]' }

@@ -31,6 +31,7 @@ const mystats = require('./mystats.cjs')
 const activity = require('./activity.cjs')
 const premiums = require('./premiums.cjs')
 const design = require('./design.cjs')
+const support = require('./support.cjs')
 
 let client = null
 let emit = () => {}
@@ -1073,6 +1074,7 @@ async function teardown() {
   activity.flush()
   premiums.flush()
   design.flush()
+  support.flush()
   channelSnapshots.clear()
   const old = client
   client = null
@@ -1098,6 +1100,7 @@ async function startBot(token, onState) {
     activity.init(getDataDir())
     premiums.init(getDataDir())
     design.init(getDataDir())
+    support.init(getDataDir())
     client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
@@ -1527,6 +1530,7 @@ async function startBot(token, onState) {
         await ensureMyStatsPanel(guild).catch(() => {})
         await ensureActivityPanel(guild).catch(() => {})
         await ensurePremiumPanel(guild).catch(() => {})
+        await ensureSupportPanel(guild).catch(() => {})
         await syncDepartmentThreadsOwner(guild).catch(() => {})
       }
       startDigestScheduler()
@@ -2045,6 +2049,9 @@ async function handleInteraction(interaction) {
     if (interaction.customId === 'mystats:open') return showMyStats(interaction)
     if (interaction.customId === 'activity:add') return showActivityPicker(interaction)
     if (interaction.customId === 'premium:calc') return showMyPremium(interaction)
+    if (interaction.customId === 'support:bug' || interaction.customId === 'support:idea') {
+      return showSupportModal(interaction, interaction.customId === 'support:idea' ? 'idea' : 'bug')
+    }
     if (interaction.customId.startsWith('mystats:period:')) {
       return updateMyStats(interaction, interaction.customId.split(':')[2])
     }
@@ -2106,6 +2113,11 @@ async function handleInteraction(interaction) {
   if (interaction.isModalSubmit() && interaction.customId.startsWith('activity:modal:')) {
     log('info', 'interaction', `Активность (${user}): ${interaction.customId.split(':')[2] || ''}`)
     return handleActivitySubmit(interaction)
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('support:modal:')) {
+    log('info', 'interaction', `Поддержка (${user})`)
+    return handleSupportSubmit(interaction)
   }
 }
 
@@ -2861,7 +2873,7 @@ async function handleHireSubmit(interaction) {
     if (field.type === 'file') {
       const uploaded = interaction.fields.getUploadedFiles(field.id)
       const attachment = uploaded?.first?.()
-      if (attachment?.url) {
+  if (attachment?.url && String(attachment.contentType || '').startsWith('image/')) {
         try {
           const response = await fetch(attachment.url)
           if (response.ok) {
@@ -4433,6 +4445,161 @@ function saveDesign(config) {
   }
 }
 
+function findSupportChannel(guild) {
+  if (!guild) return null
+  return [...guild.channels.cache.values()].find(channel => {
+    if (!channel.isTextBased?.()) return false
+    const name = normalizeChannelName(channel.name)
+    return name.includes('техподдержка') || name.includes('техническаяподдержка') || (name.includes('техническ') && name.includes('поддержк'))
+  }) || null
+}
+
+function supportPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor(0xff7a45)
+    .setTitle('Техническая поддержка')
+    .setDescription(
+      'Нашли недоработку или есть предложение? Нажмите нужную кнопку и опишите проблему — обращение появится у администрации в приложении FoxBot.'
+    )
+    .setFooter({ text: 'FoxBot • поддержка' })
+}
+
+function supportPanelRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('support:bug').setLabel('Сообщить о проблеме').setStyle(ButtonStyle.Danger).setEmoji('🛠'),
+    new ButtonBuilder().setCustomId('support:idea').setLabel('Добавить предложение').setStyle(ButtonStyle.Success).setEmoji('💡')
+  )
+}
+
+async function ensureSupportPanel(guild) {
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const channel = findSupportChannel(guild)
+  if (!channel) return { ok: false, error: 'Канал «Техническая поддержка» не найден.' }
+  const payload = applyPanelDesign('support', { embeds: [supportPanelEmbed()], components: [supportPanelRow()] })
+  const saved = support.getPanel()
+  try {
+    if (saved?.messageId && String(saved.channelId) === String(channel.id)) {
+      const message = await channel.messages.fetch(saved.messageId).catch(() => null)
+      if (message) {
+        await message.edit(payload)
+        return { ok: true, channelId: channel.id, messageId: message.id }
+      }
+    }
+    const message = await channel.send(payload)
+    support.setPanel({ channelId: channel.id, messageId: message.id })
+    return { ok: true, channelId: channel.id, messageId: message.id }
+  } catch (error) {
+    return { ok: false, error: friendly(error?.message || error) }
+  }
+}
+
+async function publishSupportPanel() {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  return ensureSupportPanel(guild)
+}
+
+async function showSupportModal(interaction, type) {
+  const kind = type === 'idea' ? 'idea' : 'bug'
+  const modal = new ModalBuilder()
+    .setCustomId(`support:modal:${kind}`)
+    .setTitle(kind === 'idea' ? 'Предложение' : 'Сообщить о проблеме')
+  modal.addComponents(
+    new LabelBuilder()
+      .setLabel('Кратко')
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId('title')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(120)
+      ),
+    new LabelBuilder()
+      .setLabel('Подробное описание')
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId('details')
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(true)
+          .setMaxLength(1500)
+      ),
+    new LabelBuilder()
+      .setLabel('Скриншот (необязательно)')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('screenshot')
+          .setMinValues(0)
+          .setMaxValues(1)
+          .setRequired(false)
+      )
+  )
+  await interaction.showModal(modal)
+}
+
+async function handleSupportSubmit(interaction) {
+  const kind = String(interaction.customId).split(':')[2] === 'idea' ? 'idea' : 'bug'
+  const title = interaction.fields.getTextInputValue('title').trim()
+  const text = interaction.fields.getTextInputValue('details').trim()
+  const attachment = interaction.fields.getUploadedFiles('screenshot')?.first?.()
+  await interaction.deferReply({ ephemeral: true })
+  let buffer = null
+  let ext = 'png'
+  if (attachment?.url) {
+    try {
+      const response = await fetch(attachment.url)
+      if (response.ok) buffer = Buffer.from(await response.arrayBuffer())
+      const match = /\.([a-z0-9]{2,5})$/i.exec(String(attachment.name || ''))
+      if (match) ext = match[1]
+    } catch {}
+  }
+  support.add({
+    guildId: interaction.guild.id,
+    userId: interaction.user.id,
+    username: interaction.user.tag || interaction.user.username,
+    displayName: interaction.member?.displayName || interaction.user.username,
+    type: kind,
+    title,
+    text,
+    buffer: buffer && buffer.length <= 8 * 1024 * 1024 ? buffer : null,
+    ext
+  })
+  log('info', 'application', `${kind === 'idea' ? 'Предложение' : 'Обращение в поддержку'}: «${title}» · ${interaction.user.tag || interaction.user.username}`, {
+    guildId: interaction.guild.id
+  })
+  push()
+  return interaction.editReply({
+    content: kind === 'idea' ? '✅ Предложение отправлено, спасибо!' : '✅ Обращение отправлено, спасибо!'
+  })
+}
+
+function getSupport() {
+  const guild = currentGuild()
+  return {
+    ok: true,
+    records: support.list(guild?.id || '').map(({ file, ...rest }) => ({ ...rest, hasImage: Boolean(file) }))
+  }
+}
+
+function getSupportImage(id) {
+  const file = support.image(id)
+  if (!file) return { ok: false, error: 'Скриншот не найден.' }
+  return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
+}
+
+function setSupportStatus(id, status) {
+  const saved = support.setStatus(id, status)
+  if (!saved) return { ok: false, error: 'Обращение не найдено.' }
+  push()
+  return { ok: true }
+}
+
+function deleteSupport(id) {
+  const removed = support.remove(id)
+  if (!removed) return { ok: false, error: 'Обращение не найдено.' }
+  push()
+  return { ok: true }
+}
+
 function findHireLogChannel(guild) {
   return findTextChannel(guild, /лог[^а-яё]*принят|принят[^а-яё]*лог/i) || findTextChannel(guild, /принят/i)
 }
@@ -4658,6 +4825,11 @@ module.exports = {
   payPremium,
   getDesign,
   saveDesign,
+  getSupport,
+  getSupportImage,
+  setSupportStatus,
+  deleteSupport,
+  publishSupportPanel,
   getStats,
   isRunning,
   waitReady,
