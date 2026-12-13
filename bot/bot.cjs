@@ -409,12 +409,14 @@ function reportsFor(guildId) {
 }
 
 function deleteReport(id) {
-  const target = String(id || '')
+  const target = String(id || '').trim()
   if (!target) return { ok: false, error: 'Отчёт не указан.' }
   reportStoreCache = null
   const store = getReportStore()
   for (const [guildId, list] of Object.entries(store.reports)) {
-    const index = Array.isArray(list) ? list.findIndex(item => item.id === target) : -1
+    const index = Array.isArray(list)
+      ? list.findIndex(item => String(item.id).trim() === target)
+      : -1
     if (index === -1) continue
     list.splice(index, 1)
     saveReportStore()
@@ -422,7 +424,10 @@ function deleteReport(id) {
     push()
     return { ok: true }
   }
-  return { ok: false, error: 'Отчёт не найден.' }
+  log('warn', 'report', `Отчёт для удаления не найден: ${target}`, {
+    known: Object.values(store.reports).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0)
+  })
+  return { ok: true, missing: true }
 }
 
 function moscowParts(value = new Date()) {
