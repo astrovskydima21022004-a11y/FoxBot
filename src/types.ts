@@ -497,6 +497,7 @@ export type FoxBridge = {
   getActivity: () => Promise<ActivityPayload>
   getActivityImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
   getHireImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>
+  deleteHire: (id: string) => Promise<ActionResult>
   deleteActivity: (id: string) => Promise<ActionResult>
   publishActivityPanel: () => Promise<ActionResult & { channelId?: string }>
   getPremiums: (week?: number) => Promise<PremiumsPayload>

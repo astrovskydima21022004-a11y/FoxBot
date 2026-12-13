@@ -192,6 +192,14 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     return [...map.values()].sort((a, b) => b.points - a.points).slice(0, 15)
   }, [weekReports, weekHires])
 
+  async function removeHire(hire: HireRecord) {
+    if (!api) return
+    if (!window.confirm(`Удалить приём «${hire.hireeNick}» от ${hire.recruiterNick}? Он не попадёт в премию.`)) return
+    const result = await api.deleteHire(hire.id)
+    if (result?.ok) setHires(current => current.filter(item => item.id !== hire.id))
+    else setError(result?.error || 'Не удалось удалить запись')
+  }
+
   async function pickRoot() {
     if (!api) return
     setError(null)
@@ -571,7 +579,15 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
             {hiresOpen && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {weekHires.map(hire => (
-                  <div key={hire.id} className="rounded-[8px] border border-white/[0.07] bg-black/20 p-1">
+                  <div key={hire.id} className="relative rounded-[8px] border border-white/[0.07] bg-black/20 p-1">
+                    <button
+                      type="button"
+                      onClick={() => void removeHire(hire)}
+                      className="absolute top-0.5 right-0.5 z-10 grid size-4 place-items-center rounded-full bg-black/70 text-white/60 hover:text-rose-300"
+                      title="Удалить запись"
+                    >
+                      <Trash2 className="size-2.5" />
+                    </button>
                     {api ? (
                       <HireShot id={hire.id} url={hire.screenshotUrl} api={api} onOpen={setPreview} />
                     ) : null}

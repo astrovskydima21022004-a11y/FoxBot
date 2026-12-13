@@ -143,4 +143,18 @@ function image(id) {
   }
 }
 
-module.exports = { init, addHire, listHires, stats, daily, getMeta, setMeta, flush, image }
+function removeHire(id) {
+  const index = store.hires.findIndex(item => item.id === String(id))
+  if (index === -1) return false
+  const [record] = store.hires.splice(index, 1)
+  if (record.file) {
+    try {
+      fs.unlinkSync(path.join(imageDir, record.file))
+    } catch {}
+  }
+  dirty = true
+  flush()
+  return true
+}
+
+module.exports = { init, addHire, listHires, stats, daily, getMeta, setMeta, flush, image, removeHire }

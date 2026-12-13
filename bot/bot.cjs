@@ -3902,6 +3902,14 @@ function getHireImage(id) {
   return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
+function deleteHire(id) {
+  const removed = hires.removeHire(id)
+  if (!removed) return { ok: false, error: 'Запись не найдена.' }
+  log('warn', 'application', 'Запись кадрового аудита удалена', { id: String(id) })
+  push()
+  return { ok: true }
+}
+
 function getActivity() {
   const guild = currentGuild()
   const records = activity.list(guild?.id || '').map(({ mime, size, ...rest }) => rest)
@@ -4518,6 +4526,7 @@ module.exports = {
   publishActivityPanel,
   getActivity,
   getHireImage,
+  deleteHire,
   deleteActivity,
   getActivityImage,
   publishPremiumPanel,

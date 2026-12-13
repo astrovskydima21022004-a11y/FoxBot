@@ -36,6 +36,7 @@ const {
   deleteActivity,
   getActivityImage,
   getHireImage,
+  deleteHire,
   publishPremiumPanel,
   getPremiums,
   savePremiumConfig,
@@ -958,6 +959,17 @@ ipcMain.handle('activity:image', async (_event, id) => {
     }
   }
   return getActivityImage(id)
+})
+
+ipcMain.handle('hires:delete', async (_event, id) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/hires/${encodeURIComponent(String(id))}/delete`)
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return deleteHire(id)
 })
 
 ipcMain.handle('hires:image', async (_event, id) => {

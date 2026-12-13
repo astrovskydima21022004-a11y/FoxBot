@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   getActivity: () => ipcRenderer.invoke('activity:get'),
   getActivityImage: id => ipcRenderer.invoke('activity:image', id),
   getHireImage: id => ipcRenderer.invoke('hires:image', id),
+  deleteHire: id => ipcRenderer.invoke('hires:delete', id),
   deleteActivity: id => ipcRenderer.invoke('activity:delete', id),
   publishActivityPanel: () => ipcRenderer.invoke('activity:panel:publish'),
   getPremiums: week => ipcRenderer.invoke('premiums:get', week ?? 0),
