@@ -539,7 +539,21 @@ async function sendDailyDigest(guild, dateKey, { markAuto = false } = {}) {
   const reports = dailyDigestReports(guild.id, dateKey)
   const message = await channel.send({ embeds: [buildDailyDigestEmbed(guild, dateKey)] })
   if (markAuto) {
-    const store = getReportStore()
+  const readUpload = async attachment => {
+    try {
+      const response = await fetch(attachment.url)
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+    } catch {}
+    return null
+  }
+  const participationBuffer = await readUpload(participationFile)
+  const successBuffer = successFile ? await readUpload(successFile) : null
+  report.pFile = saveReportImage(report.id, 'p', participationBuffer, path.extname(participationFile.name || '').slice(1))
+  if (successBuffer && successFile) {
+    report.sFile = saveReportImage(report.id, 's', successBuffer, path.extname(successFile.name || '').slice(1))
+  }
+
+  const store = getReportStore()
     store.meta = store.meta || {}
     store.meta.lastAutoDigestDate = dateKey
     saveReportStore()
@@ -2514,6 +2528,8 @@ async function handleReportSubmit(interaction) {
     time,
     participationUrl: participationFile.url,
     successUrl: successFile?.url || '',
+    pFile: '',
+    sFile: '',
     userId: interaction.user.id,
     username: interaction.user.username,
     displayName: interaction.member?.displayName || interaction.user.username,
@@ -3902,6 +3918,42 @@ function getHireImage(id) {
   return { ok: true, mime: file.mime, dataUrl: `data:${file.mime};base64,${file.buffer.toString('base64')}` }
 }
 
+function reportImageDir() {
+  const dir = path.join(getDataDir(), 'reports')
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+  } catch {}
+  return dir
+}
+
+function saveReportImage(reportId, kind, buffer, ext) {
+  if (!buffer?.length) return ''
+  const extension = String(ext || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+  const file = `${reportId}-${kind}.${extension}`
+  try {
+    fs.writeFileSync(path.join(reportImageDir(), file), buffer)
+    return file
+  } catch {
+    return ''
+  }
+}
+
+function getReportImage(id, kind) {
+  for (const list of Object.values(getReportStore().reports)) {
+    const report = (list || []).find(item => item.id === String(id))
+    if (!report) continue
+    const file = kind === 's' ? report.sFile : report.pFile
+    if (!file) return { ok: false, error: 'Скриншот не сохранён.' }
+    try {
+      const buffer = fs.readFileSync(path.join(reportImageDir(), file))
+      return { ok: true, dataUrl: `data:image/png;base64,${buffer.toString('base64')}` }
+    } catch {
+      return { ok: false, error: 'Файл скриншота не найден.' }
+    }
+  }
+  return { ok: false, error: 'Отчёт не найден.' }
+}
+
 function deleteHire(id) {
   const removed = hires.removeHire(id)
   if (!removed) return { ok: false, error: 'Запись не найдена.' }
@@ -4526,6 +4578,7 @@ module.exports = {
   publishActivityPanel,
   getActivity,
   getHireImage,
+  getReportImage,
   deleteHire,
   deleteActivity,
   getActivityImage,

@@ -120,6 +120,11 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, bot.getHireImage(decodeURIComponent(hireImage[1])))
       }
 
+      const reportImage = pathname.match(/^\/api\/reports\/([^/]+)\/image$/)
+      if (req.method === 'GET' && reportImage) {
+        return sendJson(res, 200, bot.getReportImage(decodeURIComponent(reportImage[1]), String(url.searchParams.get('kind') || 'p')))
+      }
+
       const hireDelete = pathname.match(/^\/api\/hires\/([^/]+)\/delete$/)
       if (req.method === 'POST' && hireDelete) {
         return sendJson(res, 200, normalizeResult(bot.deleteHire(decodeURIComponent(hireDelete[1]))))

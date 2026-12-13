@@ -36,6 +36,7 @@ const {
   deleteActivity,
   getActivityImage,
   getHireImage,
+  getReportImage,
   deleteHire,
   publishPremiumPanel,
   getPremiums,
@@ -849,6 +850,50 @@ function extensionFromUrl(url) {
 
 async function downloadTo(folder, item, index, seen) {
   const url = String(item?.url || '')
+  if (item?.reportId) {
+    const key = `report:${item.reportId}:${item.kind}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    let dataUrl = ''
+    if (readRemoteConfig()) {
+      try {
+        const remote = await remoteRequest(`/api/reports/${encodeURIComponent(item.reportId)}/image?kind=${item.kind || 'p'}`, { method: 'GET' })
+        if (remote?.ok && remote.dataUrl) dataUrl = remote.dataUrl
+      } catch {}
+    } else {
+      const local = getReportImage(item.reportId, item.kind || 'p')
+      if (local?.ok && local.dataUrl) dataUrl = local.dataUrl
+    }
+    const base64 = String(dataUrl).split(',')[1] || ''
+    if (!base64) return false
+    const buffer = Buffer.from(base64, 'base64')
+    if (!buffer.length) return false
+    const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'скриншот', 'скриншот')}.png`
+    fs.writeFileSync(path.join(folder, name), buffer)
+    return true
+  }
+  if (item?.hireId) {
+    const key = `hire:${item.hireId}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    let dataUrl = ''
+    if (readRemoteConfig()) {
+      try {
+        const remote = await remoteRequest(`/api/hires/${encodeURIComponent(item.hireId)}/image`, { method: 'GET' })
+        if (remote?.ok && remote.dataUrl) dataUrl = remote.dataUrl
+      } catch {}
+    } else {
+      const local = getHireImage(item.hireId)
+      if (local?.ok && local.dataUrl) dataUrl = local.dataUrl
+    }
+    const base64 = String(dataUrl).split(',')[1] || ''
+    if (!base64) return false
+    const buffer = Buffer.from(base64, 'base64')
+    if (!buffer.length) return false
+    const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'принятие', 'принятие')}.png`
+    fs.writeFileSync(path.join(folder, name), buffer)
+    return true
+  }
   if (!/^https?:\/\//i.test(url)) return false
   if (seen.has(url)) return false
   seen.add(url)

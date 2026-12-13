@@ -297,9 +297,11 @@ export type EventReport = {
   createdAt: string
   channelId?: string | null
   messageId?: string | null
+  pFile?: string
+  sFile?: string
 }
 
-export type ReportScreenshotItem = { url: string; name: string }
+export type ReportScreenshotItem = { url: string; name: string; reportId?: string; kind?: string; hireId?: string }
 
 export type ReportGenerateGroup = {
   label: string

@@ -258,9 +258,9 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
           folder: `${group.label} (${group.unitLabel} баллов)`,
           items: group.reports.flatMap((report, index) => {
             const name = `${report.displayName || report.username || 'участник'}-${index + 1}`
-            const list: Array<{ url: string; name: string }> = []
-            if (report.participationUrl) list.push({ url: report.participationUrl, name: `${name}-участие` })
-            if (report.successUrl) list.push({ url: report.successUrl, name: `${name}-успех` })
+            const list: Array<{ url: string; name: string; reportId?: string; kind?: string }> = []
+            if (report.participationUrl || report.pFile) list.push({ url: report.participationUrl, name: `${name}-участие`, reportId: report.id, kind: 'p' })
+            if (report.successUrl || report.sFile) list.push({ url: report.successUrl, name: `${name}-успех`, reportId: report.id, kind: 's' })
             return list
           }),
         })),
@@ -269,8 +269,9 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
           .map((hire, index) => ({
             url: hire.screenshotUrl,
             name: `${hire.hireeNick || 'принятый'}-${index + 1}`,
+            hireId: hire.id
           }))
-          .filter(item => item.url),
+          .filter(item => item.url || item.hireId),
       }
       const response = await api.generateReport(payload)
       if (!response?.ok) {
