@@ -861,7 +861,7 @@ async function downloadTo(folder, item, index, seen) {
         if (remote?.ok && remote.dataUrl) dataUrl = remote.dataUrl
       } catch {}
     } else {
-      const local = getReportImage(item.reportId, item.kind || 'p')
+      const local = await getReportImage(item.reportId, item.kind || 'p')
       if (local?.ok && local.dataUrl) dataUrl = local.dataUrl
     }
     const base64 = String(dataUrl).split(',')[1] || ''

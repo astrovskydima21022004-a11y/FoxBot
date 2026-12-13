@@ -3938,17 +3938,41 @@ function saveReportImage(reportId, kind, buffer, ext) {
   }
 }
 
-function getReportImage(id, kind) {
+async function getReportImage(id, kind) {
   for (const list of Object.values(getReportStore().reports)) {
     const report = (list || []).find(item => item.id === String(id))
     if (!report) continue
-    const file = kind === 's' ? report.sFile : report.pFile
-    if (!file) return { ok: false, error: 'Скриншот не сохранён.' }
+    const field = kind === 's' ? 'sFile' : 'pFile'
+    const file = report[field]
+    if (file) {
+      try {
+        const buffer = fs.readFileSync(path.join(reportImageDir(), file))
+        return { ok: true, dataUrl: `data:image/png;base64,${buffer.toString('base64')}` }
+      } catch {}
+    }
+    if (!client?.isReady() || !report.channelId || !report.messageId) {
+      return { ok: false, error: 'Скриншот не сохранён.' }
+    }
     try {
-      const buffer = fs.readFileSync(path.join(reportImageDir(), file))
+      const channel = client.channels.cache.get(String(report.channelId))
+      if (!channel?.isTextBased?.()) return { ok: false, error: 'Канал отчёта не найден.' }
+      const message = await channel.messages.fetch(String(report.messageId))
+      const attachments = [...message.attachments.values()]
+      const prefix = kind === 's' ? 'success-' : 'participation-'
+      const attachment =
+        attachments.find(item => String(item.name || '').startsWith(prefix)) || (kind === 's' ? attachments[1] : attachments[0])
+      if (!attachment?.url) return { ok: false, error: 'Вложение не найдено.' }
+      const response = await fetch(attachment.url)
+      if (!response.ok) return { ok: false, error: 'Не удалось скачать вложение.' }
+      const buffer = Buffer.from(await response.arrayBuffer())
+      const saved = saveReportImage(report.id, kind === 's' ? 's' : 'p', buffer, 'png')
+      if (saved) {
+        report[field] = saved
+        saveReportStore()
+      }
       return { ok: true, dataUrl: `data:image/png;base64,${buffer.toString('base64')}` }
     } catch {
-      return { ok: false, error: 'Файл скриншота не найден.' }
+      return { ok: false, error: 'Не удалось получить вложение из сообщения.' }
     }
   }
   return { ok: false, error: 'Отчёт не найден.' }
