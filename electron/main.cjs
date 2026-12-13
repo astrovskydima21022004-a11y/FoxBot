@@ -865,12 +865,14 @@ async function downloadTo(folder, item, index, seen) {
       if (local?.ok && local.dataUrl) dataUrl = local.dataUrl
     }
     const base64 = String(dataUrl).split(',')[1] || ''
-    if (!base64) return false
-    const buffer = Buffer.from(base64, 'base64')
-    if (!buffer.length) return false
-    const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'скриншот', 'скриншот')}.png`
-    fs.writeFileSync(path.join(folder, name), buffer)
-    return true
+    if (base64) {
+      const buffer = Buffer.from(base64, 'base64')
+      if (buffer.length) {
+        const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'скриншот', 'скриншот')}.png`
+        fs.writeFileSync(path.join(folder, name), buffer)
+        return true
+      }
+    }
   }
   if (item?.hireId) {
     const key = `hire:${item.hireId}`
@@ -887,12 +889,14 @@ async function downloadTo(folder, item, index, seen) {
       if (local?.ok && local.dataUrl) dataUrl = local.dataUrl
     }
     const base64 = String(dataUrl).split(',')[1] || ''
-    if (!base64) return false
-    const buffer = Buffer.from(base64, 'base64')
-    if (!buffer.length) return false
-    const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'принятие', 'принятие')}.png`
-    fs.writeFileSync(path.join(folder, name), buffer)
-    return true
+    if (base64) {
+      const buffer = Buffer.from(base64, 'base64')
+      if (buffer.length) {
+        const name = `${String(index).padStart(2, '0')} ${safeFileName(item?.name || 'принятие', 'принятие')}.png`
+        fs.writeFileSync(path.join(folder, name), buffer)
+        return true
+      }
+    }
   }
   if (!/^https?:\/\//i.test(url)) return false
   if (seen.has(url)) return false
