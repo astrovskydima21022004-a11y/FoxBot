@@ -153,6 +153,7 @@ const DEFAULT_APPLICATION_CONFIG = {
 
 let storeCache = null
 const applicationSessions = new Map()
+const departmentSubmitGuard = new Map()
 
 const REPORT_CHANNEL_ID = '1569242704418709587'
 const REPORT_ARCHIVE_CHANNEL_ID = '1580489296018800640'
@@ -3072,6 +3073,13 @@ async function handleDepartmentSubmit(interaction) {
     return interaction.reply({ content: 'Отдел не найден.', ephemeral: true })
   }
   const guild = interaction.guild
+  const guardKey = `${guild.id}:${interaction.user.id}:${key}`
+  const now = Date.now()
+  if (now - (departmentSubmitGuard.get(guardKey) || 0) < 60_000) {
+    return interaction.reply({ content: 'Заявка уже отправлена — ветка создаётся.', ephemeral: true })
+  }
+  departmentSubmitGuard.set(guardKey, now)
+  await interaction.reply({ content: 'Отправляю заявку, создаю ветку…', ephemeral: true })
   const channel = findDepartmentChannel(guild)
   if (!channel || !channel.isTextBased?.()) {
     return interaction.reply({ content: 'Канал «выбор-отдела» не найден.', ephemeral: true })
@@ -3118,13 +3126,13 @@ async function handleDepartmentSubmit(interaction) {
     if (guild.ownerId && guild.ownerId !== interaction.user.id) {
       await thread.members.add(guild.ownerId).catch(() => {})
     }
-    if (role) {
+    const threadRoleIds = (dept.threadRoleIds || []).filter(Boolean)
+    const roleIdsForThread = threadRoleIds.length ? threadRoleIds : role ? [role.id] : []
+    if (roleIdsForThread.length) {
       const withRole = guild.members.cache
-        .filter(member => member.roles?.cache?.has(role.id))
+        .filter(member => member.roles?.cache && roleIdsForThread.some(id => member.roles.cache.has(id)))
         .first(20)
-      for (const member of withRole || []) {
-        await thread.members.add(member.id).catch(() => {})
-      }
+      await Promise.allSettled([...(withRole?.values?.() || [])].map(member => thread.members.add(member.id)))
     }
     await removeThreadSystemMessage(threadsChannel)
   } catch {
@@ -3173,9 +3181,8 @@ async function handleDepartmentSubmit(interaction) {
   })
   push()
 
-  return interaction.reply({
-    content: thread ? `✅ Заявка отправлена: <#${thread.id}>` : '✅ Заявка отправлена в канал отдела.',
-    ephemeral: true
+  return interaction.editReply({
+    content: thread ? `✅ Заявка отправлена: <#${thread.id}>` : '✅ Заявка отправлена в канал отдела.'
   })
 }
 
@@ -3198,7 +3205,7 @@ function departmentRoleOptions(guild, dept) {
   })
   const deptRole = findDepartmentRole(guild, dept)
   const ids = new Set(group?.roleIds || [])
-  if (deptRole) ids.delete(deptRole.id)
+  if (deptRole) ids.add(deptRole.id)
   return [...ids].map(id => guild.roles.cache.get(id)).filter(Boolean)
 }
 
@@ -3249,9 +3256,8 @@ async function applyDepartmentRoles(interaction, key, applicantId, selected, dir
   }
 
   const me = guild.members.me
-  const deptRole = findDepartmentRole(guild, dept)
   const roles = selected.map(roleId => guild.roles.cache.get(roleId)).filter(Boolean)
-  const all = [...new Set([...roles, ...(deptRole ? [deptRole] : [])])].filter(
+  const all = [...new Set(roles)].filter(
     role => !role.managed && (!me || role.position < me.roles.highest.position)
   )
 

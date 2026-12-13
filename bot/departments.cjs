@@ -110,6 +110,10 @@ function normalizeDepartments(input) {
       title: String(raw?.title || label).trim().slice(0, 80),
       roleId: /^\d{5,}$/.test(String(raw?.roleId || '')) ? String(raw.roleId) : '',
       roleName: String(raw?.roleName || '').trim().slice(0, 100),
+      threadRoleIds: (Array.isArray(raw?.threadRoleIds) ? raw.threadRoleIds : [])
+        .map(String)
+        .filter(id => /^\d{5,}$/.test(id))
+        .slice(0, 20),
       fields: fields.length ? fields : normalizeFields(DEFAULT_DEPARTMENTS[0].fields)
     })
   }

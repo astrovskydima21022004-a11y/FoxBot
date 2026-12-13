@@ -188,6 +188,7 @@ export type DepartmentConfig = {
   title: string
   roleId: string
   roleName: string
+  threadRoleIds: string[]
   fields: DepartmentField[]
 }
 

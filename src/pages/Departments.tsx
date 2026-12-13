@@ -154,6 +154,7 @@ export default function Departments({ guild }: { guild: GuildData }) {
           title: 'Новый отдел',
           roleId: '',
           roleName: '',
+          threadRoleIds: [],
           fields: [
             { id: 'nick', label: 'Ваш игровой ник', type: 'short', required: true, max: 100 },
             { id: 'why', label: 'Почему хотите в этот отдел?', type: 'paragraph', required: true, max: 500 }
@@ -612,6 +613,40 @@ export default function Departments({ guild }: { guild: GuildData }) {
                     Поиск по имени: «{department.roleName}» (надёжнее выбрать роль выше)
                   </span>
                 )}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[8px] font-semibold tracking-[0.14em] text-white/30 uppercase">
+                  Роли, которые добавляются в ветку
+                </span>
+                <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto rounded-[8px] border border-white/[0.06] bg-black/20 p-1.5">
+                  {roles.map(role => {
+                    const active = (department.threadRoleIds || []).includes(role.id)
+                    return (
+                      <button
+                        key={role.id}
+                        type="button"
+                        onClick={() => {
+                          const current = department.threadRoleIds || []
+                          const next = active
+                            ? current.filter(id => id !== role.id)
+                            : [...current, role.id].slice(0, 20)
+                          updateDepartment(department.key, { threadRoleIds: next })
+                        }}
+                        className={`rounded px-1.5 py-0.5 text-[8px] font-semibold transition ${
+                          active
+                            ? 'border border-emerald-400/40 bg-emerald-400/10 text-emerald-200/80'
+                            : 'border border-white/[0.07] text-white/40 hover:text-white/70'
+                        }`}
+                      >
+                        {role.name}
+                      </button>
+                    )
+                  })}
+                </div>
+                <span className="text-[7.5px] text-white/25">
+                  Если ничего не выбрано — в ветку добавляются участники с ролью отдела.
+                </span>
               </div>
 
               <div className="mt-1">
