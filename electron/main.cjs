@@ -901,7 +901,14 @@ async function downloadTo(folder, item, index, seen) {
   if (!/^https?:\/\//i.test(url)) return false
   if (seen.has(url)) return false
   seen.add(url)
-  const response = await fetch(url, { redirect: 'follow' }).catch(() => null)
+  const response = await fetch(url, {
+    redirect: 'follow',
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+    }
+  }).catch(() => null)
   if (!response || !response.ok) return false
   const buffer = Buffer.from(await response.arrayBuffer())
   if (!buffer.length) return false
