@@ -37,6 +37,7 @@ const {
   getActivityImage,
   getHireImage,
   getReportImage,
+  setReportEvent,
   deleteHire,
   publishPremiumPanel,
   getPremiums,
@@ -1015,6 +1016,17 @@ ipcMain.handle('activity:image', async (_event, id) => {
     }
   }
   return getActivityImage(id)
+})
+
+ipcMain.handle('reports:set-event', async (_event, id, eventKey) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/reports/${encodeURIComponent(String(id))}/event`, { body: { eventKey } })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return setReportEvent(id, eventKey)
 })
 
 ipcMain.handle('hires:delete', async (_event, id) => {

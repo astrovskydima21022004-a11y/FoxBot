@@ -495,6 +495,7 @@ export type FoxBridge = {
   generateReport: (payload: ReportGeneratePayload) => Promise<ReportGenerateResult>
   openPath: (target: string) => Promise<{ ok: boolean; error?: string }>
   deleteReport: (id: string) => Promise<ActionResult>
+  setReportEvent: (id: string, eventKey: string) => Promise<ActionResult & { reports?: EventReport[] }>
   publishMyStatsPanel: () => Promise<ActionResult & { channelId?: string; messageId?: string }>
   getActivity: () => Promise<ActivityPayload>
   getActivityImage: (id: string) => Promise<{ ok: boolean; dataUrl?: string; mime?: string; error?: string }>

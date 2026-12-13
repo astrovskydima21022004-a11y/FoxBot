@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   generateReport: payload => ipcRenderer.invoke('reports:generate', payload),
   openPath: target => ipcRenderer.invoke('reports:open-path', target),
   deleteReport: id => ipcRenderer.invoke('reports:delete', id),
+  setReportEvent: (id, eventKey) => ipcRenderer.invoke('reports:set-event', id, eventKey),
   publishMyStatsPanel: () => ipcRenderer.invoke('mystats:panel:publish'),
   getActivity: () => ipcRenderer.invoke('activity:get'),
   getActivityImage: id => ipcRenderer.invoke('activity:image', id),

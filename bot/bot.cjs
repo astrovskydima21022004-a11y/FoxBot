@@ -3984,6 +3984,38 @@ async function getReportImage(id, kind) {
   return { ok: false, error: 'Отчёт не найден.' }
 }
 
+async function setReportEvent(id, eventKey) {
+  reportStoreCache = null
+  const event = reportEventByKey(eventKey)
+  if (!event) return { ok: false, error: 'Событие не найдено.' }
+  const store = getReportStore()
+  for (const list of Object.values(store.reports)) {
+    const report = (list || []).find(item => String(item.id) === String(id))
+    if (!report) continue
+    report.eventKey = event.key
+    report.eventName = event.label
+    saveReportStore()
+    try {
+      const guild = currentGuild()
+      const channel = guild?.channels.cache.get(String(report.channelId))
+      const message = channel?.isTextBased?.() ? await channel.messages.fetch(String(report.messageId)).catch(() => null) : null
+      if (message) {
+        const embed = message.embeds?.[0]
+        if (embed) {
+          const fields = embed.fields.map(field =>
+            field.name.startsWith('1.') ? { ...field, value: reportLabel(report) } : field
+          )
+          await message.edit({ embeds: [EmbedBuilder.from(embed).setFields(fields)] }).catch(() => {})
+        }
+      }
+    } catch {}
+    log('info', 'report', `Категория отчёта изменена: ${event.label}`, { guildId: report.guildId, reportId: report.id })
+    push()
+    return { ok: true, reports: reportsFor(report.guildId) }
+  }
+  return { ok: false, error: 'Отчёт не найден.' }
+}
+
 function deleteHire(id) {
   const removed = hires.removeHire(id)
   if (!removed) return { ok: false, error: 'Запись не найдена.' }
@@ -4609,6 +4641,7 @@ module.exports = {
   getActivity,
   getHireImage,
   getReportImage,
+  setReportEvent,
   deleteHire,
   deleteActivity,
   getActivityImage,

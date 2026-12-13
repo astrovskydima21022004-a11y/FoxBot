@@ -250,6 +250,11 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(bot.deleteReport(decodeURIComponent(reportDelete[1]))))
       }
 
+      const reportEvent = pathname.match(/^\/api\/reports\/([^/]+)\/event$/)
+      if (req.method === 'POST' && reportEvent) {
+        return sendJson(res, 200, normalizeResult(await bot.setReportEvent(decodeURIComponent(reportEvent[1]), body.eventKey)))
+      }
+
       if (req.method === 'POST' && pathname === '/api/mystats/panel/publish') {
         return sendJson(res, 200, normalizeResult(await bot.publishMyStatsPanel()))
       }

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { bridge, type BotState, type EventReport, type GuildData, type HireRecord } from '../types'
+import Select from '../components/Select'
 import {
   WEEK_MS,
   EVENT_LABELS,
@@ -198,6 +199,17 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     const result = await api.deleteHire(hire.id)
     if (result?.ok) setHires(current => current.filter(item => item.id !== hire.id))
     else setError(result?.error || 'Не удалось удалить запись')
+  }
+
+  async function changeEvent(report: EventReport, eventKey: string) {
+    if (!api) return
+    const result = await api.setReportEvent(report.id, eventKey)
+    if (!result?.ok) {
+      setError(result?.error || 'Не удалось изменить категорию')
+      return
+    }
+    const status = await api.status()
+    setReports(status?.reports ?? [])
   }
 
   async function pickRoot() {
@@ -514,6 +526,14 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
                               duplicate ? 'border-rose-400/45 bg-rose-400/[0.04]' : 'border-white/[0.07] bg-black/20'
                             }`}
                           >
+                            <div className="mt-1 w-full">
+                              <Select
+                                value={report.eventKey}
+                                onChange={value => void changeEvent(report, value)}
+                                options={Object.entries(EVENT_LABELS).map(([key, label]) => ({ value: key, label }))}
+                                className="w-full"
+                              />
+                            </div>
                             <div className="flex gap-1">
                               {screenshots.map(url => screenshotTile(url, () => setPreview(url)))}
                               {!screenshots.length && (
