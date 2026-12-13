@@ -203,13 +203,21 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
 
   async function changeEvent(report: EventReport, eventKey: string) {
     if (!api) return
-    const result = await api.setReportEvent(report.id, eventKey)
-    if (!result?.ok) {
-      setError(result?.error || 'Не удалось изменить категорию')
-      return
+    try {
+      const result = await api.setReportEvent(report.id, eventKey)
+      if (!result?.ok) {
+        setError(result?.error || 'Не удалось изменить категорию')
+        return
+      }
+      if (Array.isArray(result.reports)) {
+        setReports(result.reports)
+        return
+      }
+      const status = await api.status().catch(() => null)
+      if (status?.reports) setReports(status.reports)
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
     }
-    const status = await api.status()
-    setReports(status?.reports ?? [])
   }
 
   async function pickRoot() {
