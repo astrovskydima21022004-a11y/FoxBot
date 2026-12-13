@@ -305,10 +305,11 @@ export default function Support(_props: { guild: GuildData }) {
                   type="button"
                   onClick={() => void remove(item)}
                   disabled={busy === item.id}
-                  className="fox-btn fox-btn-ghost grid size-7 place-items-center text-rose-300/80 disabled:opacity-50"
+                  className="fox-btn fox-btn-ghost flex h-7 items-center gap-1 px-2 text-[9px] text-rose-300/80 disabled:opacity-50"
                   title="Удалить обращение"
                 >
                   <Trash2 className="size-3" />
+                  Удалить
                 </button>
               </div>
             </div>
