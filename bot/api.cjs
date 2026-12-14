@@ -73,8 +73,12 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
     }
 
     try {
-      if (req.method === 'GET' && pathname === '/api/state') {
-        const light = url.searchParams.get('light') === '1'
+      const dmImage = pathname.match(/^\/api\/applications\/dm-image\/([^/]+)$/)
+      if (req.method === 'GET' && dmImage) {
+        return sendJson(res, 200, bot.getDmImage(decodeURIComponent(dmImage[1])))
+      }
+
+      if (req.method === 'GET' && pathname === '/api/state') {        const light = url.searchParams.get('light') === '1'
         return sendJson(res, 200, light ? bot.getLightState() : bot.getState())
       }
 

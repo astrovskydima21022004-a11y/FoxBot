@@ -76,8 +76,8 @@ export type ApplicationApproveDm = {
   color: string
   text: string
   text2: string
-  images: Array<{ name: string; data: string }>
-  images2: Array<{ name: string; data: string }>
+  images: Array<{ name: string; data?: string; file?: string }>
+  images2: Array<{ name: string; data?: string; file?: string }>
 }
 
 export type ApplicationConfig = {
@@ -541,6 +541,7 @@ export type FoxBridge = {
   publishSupportPanel: () => Promise<ActionResult & { channelId?: string }>
   setReportWeek: (id: string, weekStart: string) => Promise<ActionResult>
   setReportsWeek: (ids: string[], weekStart: string) => Promise<ActionResult & { changed?: number }>
+  getDmImage: (file: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>

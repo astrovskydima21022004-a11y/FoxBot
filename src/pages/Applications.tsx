@@ -42,6 +42,30 @@ import {
 } from '../types'
 import Select from '../components/Select'
 
+function DmImageThumb({ item }: { item: { name: string; data?: string; file?: string } }) {
+  const api = bridge()
+  const [url, setUrl] = useState<string | null>(item.data ? `data:image/png;base64,${item.data}` : null)
+
+  useEffect(() => {
+    if (url || !item.file || !api) return
+    let alive = true
+    api
+      .getDmImage(item.file)
+      .then(result => {
+        if (alive && result?.ok && result.dataUrl) setUrl(result.dataUrl)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [api, item.file, url])
+
+  if (!url) {
+    return <span className="grid h-14 w-20 place-items-center rounded-[8px] bg-white/[0.04] text-[7px] text-white/30">нет доступа</span>
+  }
+  return <img src={url} alt={item.name} className="h-14 w-20 object-cover" />
+}
+
 const DEFAULT_APPROVE_DM: ApplicationApproveDm = {
   enabled: true,
   mode: 'text',
@@ -778,11 +802,7 @@ export default function Applications({ state, guild }: { state: BotState; guild:
                         key={`${image.name}-${index}`}
                         className="group relative overflow-hidden rounded-[8px] border border-white/[0.08]"
                       >
-                        <img
-                          src={`data:image/png;base64,${image.data}`}
-                          alt={image.name}
-                          className="h-14 w-20 object-cover"
-                        />
+                        <DmImageThumb item={image} />
                         <button
                           type="button"
                           onClick={() => dmRemoveImage(index)}

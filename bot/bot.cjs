@@ -115,18 +115,70 @@ function normalizeHexColor(value, fallback = 0x35c26b) {
   return match ? parseInt(match[1], 16) : fallback
 }
 
+function dmImageDir() {
+  const dir = path.join(getDataDir(), 'dm-images')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+function saveDmImageData(data, name) {
+  try {
+    const base64 = String(data || '').split(',').pop()
+    const buffer = Buffer.from(base64, 'base64')
+    if (!buffer.length) return ''
+    const ext = (path.extname(String(name || '')) || '.png').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 8) || '.png'
+    const file = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`
+    fs.writeFileSync(path.join(dmImageDir(), file), buffer)
+    return file
+  } catch {
+    return ''
+  }
+}
+
+function readDmImageBuffer(item) {
+  if (!item) return null
+  if (typeof item.data === 'string' && item.data) {
+    try {
+      return Buffer.from(item.data.split(',').pop(), 'base64')
+    } catch {
+      return null
+    }
+  }
+  const file = path.basename(String(item.file || ''))
+  if (!file) return null
+  try {
+    return fs.readFileSync(path.join(dmImageDir(), file))
+  } catch {
+    return null
+  }
+}
+
 function normalizeDmImages(input) {
   return (Array.isArray(input) ? input : [])
-    .filter(item => item && typeof item.data === 'string' && item.data)
-    .slice(0, 4)
     .map((item, index) => {
+      if (!item || typeof item !== 'object') return null
       const fallback = `image-${index + 1}.png`
-      const name = String(item.name || fallback).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)
-      return {
-        name: name || fallback,
-        data: item.data.slice(0, 3_000_000)
+      const name = String(item.name || fallback).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || fallback
+      if (typeof item.data === 'string' && item.data) {
+        const file = saveDmImageData(item.data, name)
+        return file ? { name, file } : null
       }
+      const file = path.basename(String(item.file || ''))
+      return file ? { name, file } : null
     })
+    .filter(Boolean)
+    .slice(0, 4)
+}
+
+function getDmImage(file) {
+  const name = path.basename(String(file || ''))
+  if (!name) return { ok: false, error: 'Файл не найден.' }
+  try {
+    const buffer = fs.readFileSync(path.join(dmImageDir(), name))
+    return { ok: true, dataUrl: `data:image/png;base64,${buffer.toString('base64')}` }
+  } catch {
+    return { ok: false, error: 'Файл не найден.' }
+  }
 }
 
 function normalizeApproveDm(input) {
@@ -743,6 +795,15 @@ function getConfig(guild) {
   if (!config.approveDm || typeof config.approveDm !== 'object') {
     config.approveDm = normalizeApproveDm(null)
     changed = true
+  }
+
+  if (config.approveDm && (Array.isArray(config.approveDm.images) || Array.isArray(config.approveDm.images2))) {
+    const dmImages = [...(config.approveDm.images || []), ...(config.approveDm.images2 || [])]
+    if (dmImages.some(item => item && item.data)) {
+      config.approveDm.images = normalizeDmImages(config.approveDm.images)
+      config.approveDm.images2 = normalizeDmImages(config.approveDm.images2)
+      changed = true
+    }
   }
 
   if (changed) saveStore()
@@ -2256,9 +2317,13 @@ async function sendApprovalDM(guild, member, application, nick, dm) {
   const text = fillDmPlaceholders(dm.text, { nick, guild })
   const text2 = fillDmPlaceholders(dm.text2 || '', { nick, guild }).trim()
   const buildFiles = list =>
-    (list || []).map(
-      (item, index) => new AttachmentBuilder(Buffer.from(item.data, 'base64'), { name: item.name || `image-${index + 1}.png` })
-    )
+    (list || [])
+      .map((item, index) => {
+        const buffer = readDmImageBuffer(item)
+        if (!buffer?.length) return null
+        return new AttachmentBuilder(buffer, { name: item.name || `image-${index + 1}.png` })
+      })
+      .filter(Boolean)
   const files = buildFiles(dm.images)
   const files2 = buildFiles(dm.images2)
   try {
@@ -4864,6 +4929,7 @@ module.exports = {
   refreshMembers,
   reviewApplication,
   saveApplicationConfig,
+  getDmImage,
   publishApplicationPanel,
   publishReportPanel,
   sendReportDigest,

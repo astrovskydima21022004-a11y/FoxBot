@@ -10,6 +10,7 @@ const {
   refreshMembers,
   reviewApplication,
   saveApplicationConfig,
+  getDmImage,
   publishApplicationPanel,
   publishReportPanel,
   sendReportDigest,
@@ -1092,6 +1093,17 @@ ipcMain.handle('reports:set-week-batch', async (_event, ids, weekStart) => {
     }
   }
   return setReportsWeek(ids, weekStart)
+})
+
+ipcMain.handle('applications:dm-image', async (_event, file) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/applications/dm-image/${encodeURIComponent(String(file))}`, { method: 'GET' })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return getDmImage(file)
 })
 
 ipcMain.handle('support:get', async () => {
