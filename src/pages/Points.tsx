@@ -101,6 +101,8 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
   const [preview, setPreview] = useState<string | null>(null)
   const [broken, setBroken] = useState<string[]>([])
   const [ratesOpen, setRatesOpen] = useState(true)
+  const [weekNote, setWeekNote] = useState<string | null>(null)
+  const [weekBusy, setWeekBusy] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     if (!api) return
@@ -266,18 +268,33 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     }
   }
 
-  async function changeGroupWeek(group: { reports: EventReport[] }, weekStart: string) {
-    if (!api || !group.reports.length) return
+  async function changeGroupWeek(group: { key?: string; reports: EventReport[] }, weekStart: string) {
+    if (!api || !group.reports.length || !weekStart) return
+    const ids = group.reports.map(report => report.id)
+    setWeekBusy(group.key || 'bulk')
+    setError(null)
     try {
-      const result = await api.setReportsWeek(group.reports.map(report => report.id), weekStart)
+      let result = await api.setReportsWeek(ids, weekStart)
+      if (!result?.ok) {
+        for (const id of ids) {
+          const single = await api.setReportWeek(id, weekStart)
+          result = single?.ok ? { ok: true } : single
+          if (!result?.ok) break
+        }
+      }
       if (!result?.ok) {
         setError(result?.error || 'Не удалось перенести блок отчётов')
         return
       }
-      const status = await api.status().catch(() => null)
-      if (status?.reports) setReports(status.reports)
+      setReports(current =>
+        current.map(report => (ids.includes(report.id) ? { ...report, weekStart } : report))
+      )
+      setWeekNote(`Перенесено отчётов: ${ids.length} · неделя ${weekStart}`)
+      window.setTimeout(() => setWeekNote(null), 4000)
     } catch (caught) {
       setError(String((caught as Error)?.message || caught))
+    } finally {
+      setWeekBusy(null)
     }
   }
 
@@ -558,7 +575,9 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
           <div className="flex items-center gap-2 px-1">
             <Award className="size-3.5 text-amber-300/80" />
             <h4 className="text-[11px] font-bold">События недели</h4>
-            <span className="ml-auto text-[8.5px] text-white/30">неделю можно сменить у блока или у отчёта</span>
+            <span className="ml-auto text-[8.5px] text-white/30">
+              {weekNote || 'неделю можно сменить у блока или у отчёта'}
+            </span>
           </div>
 
           <div className="mt-2 flex max-h-[440px] flex-col gap-1.5 overflow-y-auto pr-1">
@@ -593,7 +612,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
                     <button
                       type="button"
                       onClick={() => void changeGroupWeek(group, previousWeekKey)}
-                      disabled={!previousWeekKey}
+                      disabled={!previousWeekKey || weekBusy === group.key}
                       className="fox-btn fox-btn-ghost flex h-7 shrink-0 items-center gap-1 px-2 text-[9px] disabled:opacity-40"
                       title={`Перенести все отчёты события на неделю ${previousWeekKey}`}
                     >
