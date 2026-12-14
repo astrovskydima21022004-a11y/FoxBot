@@ -149,9 +149,10 @@ function ReportModal({
     report.channelId && report.messageId && guildId
       ? `https://discord.com/channels/${guildId}/${report.channelId}/${report.messageId}`
       : null
+  const victory = isVictoryEvent(report.eventKey)
   const screenshots = [
-    { number: 1, label: 'Скриншот участия', url: report.participationUrl },
-    ...(report.successUrl
+    { number: 1, label: victory ? 'Скриншот победы' : 'Скриншот участия', url: report.participationUrl },
+    ...(!victory && report.successUrl && report.successUrl !== report.participationUrl
       ? [{ number: 2, label: 'Скриншот успешного участия', url: report.successUrl }]
       : []),
   ]

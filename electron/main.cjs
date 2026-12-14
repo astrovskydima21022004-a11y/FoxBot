@@ -955,6 +955,16 @@ ipcMain.handle('reports:generate', async (_event, payload) => {
       if (!items.length) continue
       const folder = path.join(target, safeFileName(group?.folder || group?.label || 'Событие'))
       fs.mkdirSync(folder, { recursive: true })
+      if (group?.victory) {
+        try {
+          for (const name of fs.readdirSync(folder)) {
+            if (!/-успех\.[a-z0-9]+$/i.test(name)) continue
+            try {
+              fs.unlinkSync(path.join(folder, name))
+            } catch {}
+          }
+        } catch {}
+      }
       const seen = new Set()
       let index = 0
       for (const item of items) {

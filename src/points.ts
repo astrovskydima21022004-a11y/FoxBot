@@ -139,6 +139,7 @@ export function pointsForReport(report: EventReport) {
 }
 
 export function reportScreenshots(report: EventReport) {
+  if (isVictoryEvent(report.eventKey)) return [report.participationUrl].filter(Boolean)
   return [report.participationUrl, report.successUrl].filter(Boolean)
 }
 

@@ -22,6 +22,7 @@ import {
   formatRange,
   hirePoints,
   inRange,
+  isVictoryEvent,
   pointsForEvent,
   pointsForReport,
   reportScreenshots,
@@ -276,11 +277,14 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
         groups: groups.map(group => ({
           label: group.label,
           folder: `${group.label} (${group.unitLabel} баллов)`,
+          victory: isVictoryEvent(group.key),
           items: group.reports.flatMap((report, index) => {
             const name = `${report.displayName || report.username || 'участник'}-${index + 1}`
             const list: Array<{ url: string; name: string; reportId?: string; kind?: string }> = []
             if (report.participationUrl || report.pFile) list.push({ url: report.participationUrl, name: `${name}-участие`, reportId: report.id, kind: 'p' })
-            if (report.successUrl || report.sFile) list.push({ url: report.successUrl, name: `${name}-успех`, reportId: report.id, kind: 's' })
+            if (!isVictoryEvent(report.eventKey) && report.successUrl && report.successUrl !== report.participationUrl) {
+              list.push({ url: report.successUrl, name: `${name}-успех`, reportId: report.id, kind: 's' })
+            }
             return list
           }),
         })),
