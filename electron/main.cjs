@@ -38,6 +38,7 @@ const {
   getHireImage,
   getReportImage,
   setReportEvent,
+  setReportWeek,
   deleteHire,
   publishPremiumPanel,
   getPremiums,
@@ -1064,6 +1065,19 @@ ipcMain.handle('hires:image', async (_event, id) => {
     }
   }
   return getHireImage(id)
+})
+
+ipcMain.handle('reports:set-week', async (_event, id, weekStart) => {
+  if (readRemoteConfig()) {
+    try {
+      return await remoteRequest(`/api/reports/${encodeURIComponent(String(id))}/week`, {
+        body: { weekStart: String(weekStart || '') }
+      })
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) }
+    }
+  }
+  return setReportWeek(id, weekStart)
 })
 
 ipcMain.handle('support:get', async () => {

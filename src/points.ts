@@ -71,6 +71,30 @@ export function inRange(value: string | number | undefined, range: WeekRange) {
   return !Number.isNaN(time) && time >= range.start && time <= range.end
 }
 
+export function dateKeyFromMs(value: number) {
+  const local = new Date(value + MSK_OFFSET_MS)
+  const day = String(local.getUTCDate()).padStart(2, '0')
+  const month = String(local.getUTCMonth() + 1).padStart(2, '0')
+  return `${local.getUTCFullYear()}-${month}-${day}`
+}
+
+export function weekKeyOf(value: number) {
+  return dateKeyFromMs(weekRange(value).start)
+}
+
+export function reportAnchor(report: { createdAt?: string; weekStart?: string }) {
+  const manual = String(report.weekStart || '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(manual)) {
+    const [year, month, day] = manual.split('-').map(Number)
+    return Date.UTC(year, month - 1, day, 9)
+  }
+  return new Date(report.createdAt || 0).getTime()
+}
+
+export function reportBelongsToWeek(report: { createdAt?: string; weekStart?: string }, range: WeekRange) {
+  return inRange(reportAnchor(report), range)
+}
+
 export const EVENT_LABELS: Record<string, string> = {
   family_event: 'Крупное семейное мероприятие (ГМП / Похищение)',
   bizwar_win: 'Победа в бизваре',

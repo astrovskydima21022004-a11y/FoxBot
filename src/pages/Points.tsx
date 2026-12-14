@@ -25,6 +25,8 @@ import {
   isVictoryEvent,
   pointsForReport,
   reportScreenshots,
+  reportBelongsToWeek,
+  weekKeyOf,
   weekRange,
 } from '../points'
 
@@ -127,8 +129,21 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
   const range = useMemo(() => weekRange(Date.now() - weekOffset * WEEK_MS), [weekOffset])
   const rangeLabel = formatRange(range)
 
+  const weekOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [{ value: '', label: 'По дате загрузки' }]
+    for (let index = 0; index < 12; index += 1) {
+      const base = Date.now() - index * WEEK_MS
+      const week = weekRange(base)
+      options.push({
+        value: weekKeyOf(base),
+        label: `${index === 0 ? 'Эта неделя · ' : ''}${formatRange(week)}`
+      })
+    }
+    return options
+  }, [])
+
   const weekReports = useMemo(
-    () => reports.filter(report => inRange(report.createdAt, range)),
+    () => reports.filter(report => reportBelongsToWeek(report, range)),
     [reports, range]
   )
   const weekHires = useMemo(() => hires.filter(hire => inRange(hire.createdAt, range)), [hires, range])
@@ -217,6 +232,21 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
       }
       if (Array.isArray(result.reports)) {
         setReports(result.reports)
+        return
+      }
+      const status = await api.status().catch(() => null)
+      if (status?.reports) setReports(status.reports)
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
+    }
+  }
+
+  async function changeWeek(report: EventReport, weekStart: string) {
+    if (!api) return
+    try {
+      const result = await api.setReportWeek(report.id, weekStart)
+      if (!result?.ok) {
+        setError(result?.error || 'Не удалось перенести отчёт')
         return
       }
       const status = await api.status().catch(() => null)
@@ -548,6 +578,15 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
                                 value={report.eventKey}
                                 onChange={value => void changeEvent(report, value)}
                                 options={Object.entries(EVENT_LABELS).map(([key, label]) => ({ value: key, label }))}
+                                className="w-full"
+                              />
+                            </div>
+                            <div className="mt-1 w-full">
+                              <div className="mb-0.5 text-[7px] text-white/30">Неделя отчёта</div>
+                              <Select
+                                value={report.weekStart || ''}
+                                onChange={value => void changeWeek(report, value)}
+                                options={weekOptions}
                                 className="w-full"
                               />
                             </div>

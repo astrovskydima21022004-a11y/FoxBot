@@ -281,6 +281,47 @@ function reportPointsValue(report) {
   return base
 }
 
+function mondayKeyFromDateKey(dateKey) {
+  const [year, month, day] = String(dateKey || '').split('-').map(Number)
+  if (!year || !month || !day) return ''
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const shift = (date.getUTCDay() + 6) % 7
+  date.setUTCDate(date.getUTCDate() - shift)
+  return date.toISOString().slice(0, 10)
+}
+
+function reportWeekKey(report) {
+  const manual = String(report?.weekStart || '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(manual)) return manual
+  return mondayKeyFromDateKey(moscowParts(report?.createdAt).dateKey)
+}
+
+function reportAnchorMs(report) {
+  const manual = String(report?.weekStart || '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(manual)) {
+    const [year, month, day] = manual.split('-').map(Number)
+    return Date.UTC(year, month - 1, day, 9)
+  }
+  return new Date(report?.createdAt || 0).getTime()
+}
+
+function setReportWeek(id, weekStart) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const value = String(weekStart || '').trim()
+  if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { ok: false, error: 'Неверная дата недели.' }
+  }
+  const store = getReportStore()
+  const list = store.reports[guild.id] || []
+  const report = list.find(item => item.id === String(id))
+  if (!report) return { ok: false, error: 'Отчёт не найден.' }
+  report.weekStart = value
+  saveReportStore()
+  push()
+  return { ok: true }
+}
+
 function buildPointsSummary(guildId) {
   const empty = {
     total: { week: 0, month: 0, all: 0 },
@@ -290,7 +331,7 @@ function buildPointsSummary(guildId) {
   if (!guildId) return empty
   const reports = reportsFor(guildId)
   const now = Date.now()
-  const weekMs = now - 7 * 86_400_000
+  const currentWeekKey = mondayKeyFromDateKey(moscowParts().dateKey)
   const monthMs = now - 30 * 86_400_000
   const total = { week: 0, month: 0, all: 0 }
   const events = new Map()
@@ -299,9 +340,9 @@ function buildPointsSummary(guildId) {
   for (const report of reports) {
     const points = reportPointsValue(report)
     if (!points) continue
-    const time = new Date(report.createdAt).getTime()
+    const time = reportAnchorMs(report)
     if (Number.isNaN(time)) continue
-    const inWeek = time >= weekMs
+    const inWeek = reportWeekKey(report) === currentWeekKey
     const inMonth = time >= monthMs
 
     total.week += inWeek ? points : 0
@@ -4826,6 +4867,7 @@ module.exports = {
   getHireImage,
   getReportImage,
   setReportEvent,
+  setReportWeek,
   deleteHire,
   deleteActivity,
   getActivityImage,

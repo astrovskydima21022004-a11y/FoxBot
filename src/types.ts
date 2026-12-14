@@ -296,6 +296,7 @@ export type EventReport = {
   displayName: string
   avatar?: string | null
   createdAt: string
+  weekStart?: string
   channelId?: string | null
   messageId?: string | null
   pFile?: string
@@ -538,6 +539,7 @@ export type FoxBridge = {
   setSupportStatus: (id: string, status: 'new' | 'resolved') => Promise<ActionResult>
   deleteSupport: (id: string) => Promise<ActionResult>
   publishSupportPanel: () => Promise<ActionResult & { channelId?: string }>
+  setReportWeek: (id: string, weekStart: string) => Promise<ActionResult>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>
