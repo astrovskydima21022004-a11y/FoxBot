@@ -291,6 +291,12 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
       )
       setWeekNote(`Перенесено отчётов: ${ids.length} · неделя ${weekStart}`)
       window.setTimeout(() => setWeekNote(null), 4000)
+      void api
+        .status()
+        .then(status => {
+          if (status?.reports) setReports(status.reports)
+        })
+        .catch(() => {})
     } catch (caught) {
       setError(String((caught as Error)?.message || caught))
     } finally {
