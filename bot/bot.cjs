@@ -277,7 +277,7 @@ function reportPointsValue(report) {
   const key = canonicalReportKey(report?.eventKey)
   const base = Number(REPORT_POINTS[key] || 0)
   const pair = SUCCESS_TO_PARTICIPATION[key]
-  if (pair && base && report?.successUrl) return base + Number(REPORT_POINTS[pair] || 0)
+  if (pair && base) return base + Number(REPORT_POINTS[pair] || 0)
   return base
 }
 
@@ -2354,11 +2354,12 @@ async function handleReportSelect(interaction) {
 }
 
 async function showReportModal(interaction, event) {
+  const victory = Boolean(SUCCESS_TO_PARTICIPATION[canonicalReportKey(event.key)])
   const modal = new ModalBuilder()
     .setCustomId(`report:modal:${event.key}`)
     .setTitle('Отчёт о событии')
 
-  modal.addComponents(
+  const components = [
     new LabelBuilder()
       .setLabel('Наименование события')
       .setTextInputComponent(
@@ -2381,8 +2382,8 @@ async function showReportModal(interaction, event) {
           .setPlaceholder('21:30')
       ),
     new LabelBuilder()
-      .setLabel('Скриншот участия')
-      .setDescription('Перетащи изображение в это поле')
+      .setLabel(victory ? 'Скриншот победы' : 'Скриншот участия')
+      .setDescription(victory ? 'Один скриншот: засчитается победа и участие' : 'Перетащи изображение в это поле')
       .setFileUploadComponent(
         new FileUploadBuilder()
           .setCustomId('participation')
@@ -2390,19 +2391,26 @@ async function showReportModal(interaction, event) {
           .setMaxValues(1)
           .setRequired(true)
           .setFileTypes('image')
-      ),
-    new LabelBuilder()
-      .setLabel('Скриншот успешного участия')
-      .setDescription('Необязательно: если участие было неуспешным')
-      .setFileUploadComponent(
-        new FileUploadBuilder()
-          .setCustomId('success')
-          .setMinValues(0)
-          .setMaxValues(1)
-          .setRequired(false)
-          .setFileTypes('image')
       )
-  )
+  ]
+
+  if (!victory) {
+    components.push(
+      new LabelBuilder()
+        .setLabel('Скриншот успешного участия')
+        .setDescription('Необязательно: если участие было неуспешным')
+        .setFileUploadComponent(
+          new FileUploadBuilder()
+            .setCustomId('success')
+            .setMinValues(0)
+            .setMaxValues(1)
+            .setRequired(false)
+            .setFileTypes('image')
+        )
+    )
+  }
+
+  modal.addComponents(components)
 
   await interaction.showModal(modal)
 }
@@ -2493,7 +2501,10 @@ async function handleReportSubmit(interaction) {
     })
   }
   const participationFile = interaction.fields.getUploadedFiles('participation')?.first()
-  const successFile = interaction.fields.getUploadedFiles('success')?.first()
+  let successFile = null
+  try {
+    successFile = interaction.fields.getUploadedFiles('success')?.first() || null
+  } catch {}
 
   if (!participationFile) {
     return interaction.reply({

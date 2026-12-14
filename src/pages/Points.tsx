@@ -482,7 +482,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
               </div>
             </div>
             <div className="mt-1.5 text-[8px] leading-relaxed text-white/25">
-              Победа учитывает участие, когда приложен скриншот победы (6+2 = 8). Принятия: каждые 15 человек — 10
+              Победа уже включает участие (6+2 = 8), второй скриншот не нужен. Принятия: каждые 15 человек — 10
               баллов, следующие 15 — ещё 10.
             </div>
           </>

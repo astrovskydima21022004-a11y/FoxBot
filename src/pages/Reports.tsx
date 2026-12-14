@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { bridge, type BotState, type EventReport } from '../types'
-import { eventLabel } from '../points'
+import { eventLabel, isVictoryEvent } from '../points'
 
 function fmtDate(value?: string | null) {
   if (!value) return '—'
@@ -222,7 +222,7 @@ function ReportModal({
             ))}
           </div>
 
-          {!report.successUrl && (
+          {!report.successUrl && !isVictoryEvent(report.eventKey) && (
             <div className="mt-2 text-[8px] text-white/20">
               Скриншот успешного участия не приложен.
             </div>
