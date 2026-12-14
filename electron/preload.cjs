@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('foxbot', {
   deleteSupport: id => ipcRenderer.invoke('support:delete', id),
   publishSupportPanel: () => ipcRenderer.invoke('support:panel:publish'),
   setReportWeek: (id, weekStart) => ipcRenderer.invoke('reports:set-week', id, weekStart),
+  setReportsWeek: (ids, weekStart) => ipcRenderer.invoke('reports:set-week-batch', ids, weekStart),
   winMinimize: () => ipcRenderer.invoke('win:minimize'),
   winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
   winClose: () => ipcRenderer.invoke('win:close'),

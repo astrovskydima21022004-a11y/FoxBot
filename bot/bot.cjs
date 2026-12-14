@@ -322,6 +322,29 @@ function setReportWeek(id, weekStart) {
   return { ok: true }
 }
 
+function setReportsWeek(ids, weekStart) {
+  const guild = currentGuild()
+  if (!guild) return { ok: false, error: 'Сервер не выбран.' }
+  const value = String(weekStart || '').trim()
+  if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { ok: false, error: 'Неверная дата недели.' }
+  }
+  const targets = new Set((Array.isArray(ids) ? ids : []).map(item => String(item)))
+  if (!targets.size) return { ok: false, error: 'Отчёты не выбраны.' }
+  const store = getReportStore()
+  const list = store.reports[guild.id] || []
+  let changed = 0
+  for (const report of list) {
+    if (!targets.has(String(report.id))) continue
+    report.weekStart = value
+    changed += 1
+  }
+  if (!changed) return { ok: false, error: 'Отчёты не найдены.' }
+  saveReportStore()
+  push()
+  return { ok: true, changed }
+}
+
 function buildPointsSummary(guildId) {
   const empty = {
     total: { week: 0, month: 0, all: 0 },
@@ -4868,6 +4891,7 @@ module.exports = {
   getReportImage,
   setReportEvent,
   setReportWeek,
+  setReportsWeek,
   deleteHire,
   deleteActivity,
   getActivityImage,

@@ -283,6 +283,10 @@ function startApiServer({ bot, apiKey, port, host = '0.0.0.0' }) {
         return sendJson(res, 200, normalizeResult(bot.setReportWeek(decodeURIComponent(reportWeek[1]), body.weekStart)))
       }
 
+      if (req.method === 'POST' && pathname === '/api/reports/week') {
+        return sendJson(res, 200, normalizeResult(bot.setReportsWeek(body.ids, body.weekStart)))
+      }
+
       if (req.method === 'POST' && pathname === '/api/mystats/panel/publish') {
         return sendJson(res, 200, normalizeResult(await bot.publishMyStatsPanel()))
       }

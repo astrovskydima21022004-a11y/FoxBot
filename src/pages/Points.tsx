@@ -146,6 +146,11 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     () => reports.filter(report => reportBelongsToWeek(report, range)),
     [reports, range]
   )
+
+  const blockWeekOptions = useMemo(
+    () => [{ value: '', label: 'Без переноса' }, ...weekOptions.slice(1)],
+    [weekOptions]
+  )
   const weekHires = useMemo(() => hires.filter(hire => inRange(hire.createdAt, range)), [hires, range])
 
   const groups = useMemo(() => {
@@ -247,6 +252,21 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
       const result = await api.setReportWeek(report.id, weekStart)
       if (!result?.ok) {
         setError(result?.error || 'Не удалось перенести отчёт')
+        return
+      }
+      const status = await api.status().catch(() => null)
+      if (status?.reports) setReports(status.reports)
+    } catch (caught) {
+      setError(String((caught as Error)?.message || caught))
+    }
+  }
+
+  async function changeGroupWeek(group: { reports: EventReport[] }, weekStart: string) {
+    if (!api || !group.reports.length) return
+    try {
+      const result = await api.setReportsWeek(group.reports.map(report => report.id), weekStart)
+      if (!result?.ok) {
+        setError(result?.error || 'Не удалось перенести блок отчётов')
         return
       }
       const status = await api.status().catch(() => null)
@@ -533,7 +553,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
           <div className="flex items-center gap-2 px-1">
             <Award className="size-3.5 text-amber-300/80" />
             <h4 className="text-[11px] font-bold">События недели</h4>
-            <span className="ml-auto text-[8.5px] text-white/30">откройте событие, чтобы удалить отчёт</span>
+            <span className="ml-auto text-[8.5px] text-white/30">неделю можно сменить у блока или у отчёта</span>
           </div>
 
           <div className="mt-2 flex max-h-[440px] flex-col gap-1.5 overflow-y-auto pr-1">
@@ -544,22 +564,34 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
             )}
             {groups.map(group => {
               const open = openKey === group.key
+              const weekValues = [...new Set(group.reports.map(report => report.weekStart || ''))]
+              const groupWeek = weekValues.length === 1 ? weekValues[0] : ''
               return (
                 <div key={group.key} className="rounded-[10px] border border-white/[0.06] bg-white/[0.015]">
-                  <button
-                    type="button"
-                    onClick={() => setOpenKey(open ? null : group.key)}
-                    className="flex w-full items-center gap-2 px-2.5 py-2 text-left"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/80">{group.label}</span>
-                    <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[8px] text-white/45">
-                      {group.unitLabel} × {group.reports.length}
-                    </span>
-                    <span className="w-10 shrink-0 text-right font-mono text-[10.5px] font-bold text-amber-200/90">
-                      {group.total}
-                    </span>
-                    <ChevronDown className={`size-3.5 shrink-0 text-white/25 transition-transform ${open ? 'rotate-180' : ''}`} />
-                  </button>
+                  <div className="flex items-center gap-2 px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() => setOpenKey(open ? null : group.key)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/80">{group.label}</span>
+                      <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[8px] text-white/45">
+                        {group.unitLabel} × {group.reports.length}
+                      </span>
+                      <span className="w-10 shrink-0 text-right font-mono text-[10.5px] font-bold text-amber-200/90">
+                        {group.total}
+                      </span>
+                      <ChevronDown className={`size-3.5 shrink-0 text-white/25 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                    <div className="w-[124px] shrink-0" title="Перенести все отчёты этого события на другую неделю">
+                      <Select
+                        value={groupWeek}
+                        onChange={value => void changeGroupWeek(group, value)}
+                        options={blockWeekOptions}
+                        className="w-full"
+                      />
+                    </div>
+                  </div>
 
                   {open && (
                     <div className="flex flex-wrap gap-1.5 border-t border-white/[0.06] p-2">

@@ -540,6 +540,7 @@ export type FoxBridge = {
   deleteSupport: (id: string) => Promise<ActionResult>
   publishSupportPanel: () => Promise<ActionResult & { channelId?: string }>
   setReportWeek: (id: string, weekStart: string) => Promise<ActionResult>
+  setReportsWeek: (ids: string[], weekStart: string) => Promise<ActionResult & { changed?: number }>
   winMinimize: () => Promise<boolean>
   winToggleMaximize: () => Promise<boolean>
   winClose: () => Promise<boolean>
