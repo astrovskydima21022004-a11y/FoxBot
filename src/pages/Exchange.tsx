@@ -143,12 +143,12 @@ export default function Exchange() {
                       <span className="shrink-0 rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2 py-0.5 font-mono text-[9px] font-bold text-amber-200/85">
                         {item.price} б.
                       </span>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex h-7 shrink-0 items-stretch overflow-hidden rounded-[8px] border border-white/[0.09] bg-black/30">
                         <button
                           type="button"
                           onClick={() => change(item.id, -1)}
                           disabled={!count}
-                          className="fox-btn fox-btn-ghost grid size-6 place-items-center disabled:opacity-30"
+                          className="grid w-7 place-items-center text-white/55 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-25 disabled:hover:bg-transparent"
                           title="Убрать одну"
                         >
                           <Minus className="size-3" />
@@ -158,13 +158,13 @@ export default function Exchange() {
                           onChange={event => setCount(item.id, event.target.value)}
                           inputMode="numeric"
                           placeholder="0"
-                          className="fox-input h-6 w-9 px-1 text-center font-mono text-[10px]"
                           aria-label={`Количество: ${item.name}`}
+                          className="h-full w-10 border-x border-white/[0.08] bg-transparent text-center font-mono text-[10px] text-white/85 outline-none placeholder:text-white/25"
                         />
                         <button
                           type="button"
                           onClick={() => change(item.id, 1)}
-                          className="fox-btn fox-btn-ghost grid size-6 place-items-center"
+                          className="grid w-7 place-items-center text-white/55 transition hover:bg-white/[0.07] hover:text-white"
                           title="Добавить одну"
                         >
                           <Plus className="size-3" />
