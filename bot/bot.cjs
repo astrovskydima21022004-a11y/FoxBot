@@ -547,23 +547,10 @@ async function sendDailyDigest(guild, dateKey, { markAuto = false } = {}) {
   const reports = dailyDigestReports(guild.id, dateKey)
   const message = await channel.send({ embeds: [buildDailyDigestEmbed(guild, dateKey)] })
   if (markAuto) {
-  const readUpload = async attachment => {
-    try {
-      const response = await fetch(attachment.url)
-      if (response.ok) return Buffer.from(await response.arrayBuffer())
-    } catch {}
-    return null
-  }
-  const participationBuffer = await readUpload(participationFile)
-  const successBuffer = successFile ? await readUpload(successFile) : null
-  report.pFile = saveReportImage(report.id, 'p', participationBuffer, path.extname(participationFile.name || '').slice(1))
-  if (successBuffer && successFile) {
-    report.sFile = saveReportImage(report.id, 's', successBuffer, path.extname(successFile.name || '').slice(1))
-  }
-
-  const store = getReportStore()
+    const store = getReportStore()
     store.meta = store.meta || {}
     store.meta.lastAutoDigestDate = dateKey
+    store.meta.lastAutoDigestAt = Date.now()
     saveReportStore()
   }
   return { ok: true, dateKey, count: reports.length, messageId: message.id }
@@ -589,15 +576,22 @@ async function checkDailyDigest() {
   const shouldSendToday =
     now.hour === 23 && now.minute >= 30 && now.minute < 35 && store.meta.lastAutoDigestDate < now.dateKey
   if (!shouldCatchUp && !shouldSendToday) return
+  if (Date.now() - Number(store.meta.lastAutoDigestAt || 0) < 5 * 60_000) return
 
   digestSending = true
   try {
     if (shouldCatchUp) {
-      const result = await sendDailyDigest(guild, yesterdayKey, { markAuto: true })
+      const result = await sendDailyDigest(guild, yesterdayKey, { markAuto: true }).catch(error => ({
+        ok: false,
+        error: String(error?.message || error)
+      }))
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
     if (shouldSendToday) {
-      const result = await sendDailyDigest(guild, now.dateKey, { markAuto: true })
+      const result = await sendDailyDigest(guild, now.dateKey, { markAuto: true }).catch(error => ({
+        ok: false,
+        error: String(error?.message || error)
+      }))
       if (!result.ok) console.error('Daily digest failed:', result.error)
     }
   } finally {
@@ -2582,6 +2576,12 @@ async function handleReportSubmit(interaction) {
       )
     }
     files.push(...(await Promise.all(downloads)))
+    if (files[0]?.attachment) {
+      report.pFile = saveReportImage(report.id, 'p', files[0].attachment, extension(participationFile.name).slice(1))
+    }
+    if (files[1]?.attachment && successFile) {
+      report.sFile = saveReportImage(report.id, 's', files[1].attachment, extension(successFile.name).slice(1))
+    }
   } catch (error) {
     console.error('Failed to copy report screenshots:', error)
   }
