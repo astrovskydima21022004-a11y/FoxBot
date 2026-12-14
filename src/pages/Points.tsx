@@ -359,7 +359,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
         weekLabel: `Отчет за ${rangeLabel}`,
         groups: groups.map(group => ({
           label: group.label,
-          folder: `${group.label} (${group.unitLabel} ${pointsWord(Number(group.unitLabel))})`,
+          folder: `${group.label} (${group.total} ${pointsWord(group.total)})`,
           victory: isVictoryEvent(group.key),
           items: group.reports.flatMap((report, index) => {
             const name = `${report.displayName || report.username || 'участник'}-${index + 1}`
