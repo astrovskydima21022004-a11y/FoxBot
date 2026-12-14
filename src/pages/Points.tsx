@@ -39,6 +39,15 @@ function pointsWord(value: number) {
   return 'баллов'
 }
 
+function shiftWeekKey(key: string, weeks: number) {
+  const [year, month, day] = String(key || '').split('-').map(Number)
+  if (!year || !month || !day) return ''
+  const date = new Date(Date.UTC(year, month - 1, day + weeks * 7, 12))
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(date.getUTCDate()).padStart(2, '0')
+  return `${date.getUTCFullYear()}-${m}-${d}`
+}
+
 function initials(name: string) {  return (
     name
       .split(/\s+/)
@@ -147,10 +156,6 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     [reports, range]
   )
 
-  const blockWeekOptions = useMemo(
-    () => [{ value: '', label: 'Без переноса' }, ...weekOptions.slice(1)],
-    [weekOptions]
-  )
   const weekHires = useMemo(() => hires.filter(hire => inRange(hire.createdAt, range)), [hires, range])
 
   const groups = useMemo(() => {
@@ -565,7 +570,9 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
             {groups.map(group => {
               const open = openKey === group.key
               const weekValues = [...new Set(group.reports.map(report => report.weekStart || ''))]
-              const groupWeek = weekValues.length === 1 ? weekValues[0] : ''
+              const groupWeekKey =
+                weekValues.length === 1 && weekValues[0] ? weekValues[0] : weekKeyOf(range.start + 12 * 3_600_000)
+              const previousWeekKey = shiftWeekKey(groupWeekKey, -1)
               return (
                 <div key={group.key} className="rounded-[10px] border border-white/[0.06] bg-white/[0.015]">
                   <div className="flex items-center gap-2 px-2.5 py-2">
@@ -583,14 +590,16 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
                       </span>
                       <ChevronDown className={`size-3.5 shrink-0 text-white/25 transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
-                    <div className="w-[124px] shrink-0" title="Перенести все отчёты этого события на другую неделю">
-                      <Select
-                        value={groupWeek}
-                        onChange={value => void changeGroupWeek(group, value)}
-                        options={blockWeekOptions}
-                        className="w-full"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void changeGroupWeek(group, previousWeekKey)}
+                      disabled={!previousWeekKey}
+                      className="fox-btn fox-btn-ghost flex h-7 shrink-0 items-center gap-1 px-2 text-[9px] disabled:opacity-40"
+                      title={`Перенести все отчёты события на неделю ${previousWeekKey}`}
+                    >
+                      <ChevronLeft className="size-3" />
+                      На прошлую неделю
+                    </button>
                   </div>
 
                   {open && (
