@@ -23,14 +23,21 @@ import {
   hirePoints,
   inRange,
   isVictoryEvent,
-  pointsForEvent,
   pointsForReport,
   reportScreenshots,
   weekRange,
 } from '../points'
 
-function initials(name: string) {
-  return (
+function pointsWord(value: number) {
+  const n = Math.abs(Math.round(Number(value) || 0)) % 100
+  const n1 = n % 10
+  if (n > 10 && n < 20) return 'баллов'
+  if (n1 === 1) return 'балл'
+  if (n1 >= 2 && n1 <= 4) return 'балла'
+  return 'баллов'
+}
+
+function initials(name: string) {  return (
     name
       .split(/\s+/)
       .filter(Boolean)
@@ -133,17 +140,15 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
     >()
     for (const report of weekReports) {
       const canonical = canonicalEventKey(report.eventKey)
-      const unit = pointsForEvent(canonical)
+      const points = pointsForReport(report)
       const entry = map.get(canonical) || {
         key: canonical,
         label: eventLabel(report.eventKey, report.eventName),
-        unit,
-        unitLabel: String(unit),
+        unit: points,
+        unitLabel: String(points),
         reports: [],
         total: 0,
       }
-      const points = pointsForReport(report)
-      if (points > unit) entry.unitLabel = `${unit}+${points - unit}`
       entry.reports.push(report)
       entry.total += points
       map.set(canonical, entry)
@@ -276,7 +281,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
         weekLabel: `Отчет за ${rangeLabel}`,
         groups: groups.map(group => ({
           label: group.label,
-          folder: `${group.label} (${group.unitLabel} баллов)`,
+          folder: `${group.label} (${group.unitLabel} ${pointsWord(Number(group.unitLabel))})`,
           victory: isVictoryEvent(group.key),
           items: group.reports.flatMap((report, index) => {
             const name = `${report.displayName || report.username || 'участник'}-${index + 1}`
@@ -288,7 +293,7 @@ export default function Points(_props: { state: BotState; guild: GuildData }) { 
             return list
           }),
         })),
-        hiresFolder: `Принятие в семью (${hireTotal} баллов)`,
+        hiresFolder: `Принятие в семью (${hireTotal} ${pointsWord(hireTotal)})`,
         hiresItems: weekHires
           .map((hire, index) => ({
             url: hire.screenshotUrl,
