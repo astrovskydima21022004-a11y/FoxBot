@@ -35,7 +35,7 @@ import {
   ClipboardCheck,
   TrendingUp,
 } from 'lucide-react'
-import { Award, Wallet, Palette, LifeBuoy, ShoppingBag } from 'lucide-react'
+import { Award, Wallet, Palette, LifeBuoy, ShoppingBag, Calculator } from 'lucide-react'
 import { bridge, EMPTY_STATE, type AntiLeakConfig, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
 import Applications from './pages/Applications'
 import Reports from './pages/Reports'
@@ -50,10 +50,11 @@ import Premiums from './pages/Premiums'
 import Design from './pages/Design'
 import Support from './pages/Support'
 import Exchange from './pages/Exchange'
+import Calc from './pages/Calc'
 import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
-type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'activity' | 'premiums' | 'exchange' | 'design' | 'support' | 'hires' | 'departments' | 'promotions' | 'logs'
+type Tab = 'overview' | 'members' | 'roles' | 'channels' | 'applications' | 'reports' | 'announcements' | 'statistics' | 'points' | 'calc' | 'activity' | 'premiums' | 'exchange' | 'design' | 'support' | 'hires' | 'departments' | 'promotions' | 'logs'
 
 const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Обзор', hint: 'Сводка по серверу и боту', icon: LayoutDashboard },
@@ -68,6 +69,7 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'announcements', label: 'Объявления', hint: 'Отправка важных объявлений', icon: Send },
   { id: 'statistics', label: 'Статистика', hint: 'Активность участников', icon: BarChart3 },
   { id: 'points', label: 'Балловая система', hint: 'Баллы за неделю и отчёт по событиям', icon: Award },
+  { id: 'calc', label: 'Калькулятор баллов', hint: 'Быстрый подсчёт баллов за события', icon: Calculator },
   { id: 'activity', label: 'Активность членов', hint: 'Скриншоты участия из «моя-активность»', icon: ActivityGlyph },
   { id: 'premiums', label: 'Премии', hint: 'Ставки премий и список на выплату', icon: Wallet },
   { id: 'exchange', label: 'Обмен баллов', hint: 'Калькулятор обмена баллов на снаряжение', icon: ShoppingBag },
@@ -1557,6 +1559,7 @@ export default function App() {
                   {tab === 'announcements' && <Announcements state={state} guild={guild} />}
                   {tab === 'statistics' && <Statistics guild={guild} />}
                   {tab === 'points' && <Points state={state} guild={guild} />}
+                  {tab === 'calc' && <Calc />}
                   {tab === 'activity' && <ActivityPage guild={guild} />}
                   {tab === 'premiums' && <Premiums />}
                   {tab === 'exchange' && <Exchange />}
