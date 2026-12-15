@@ -142,12 +142,7 @@ export function pointsForEvent(key: string) {
 
 export function eventRateLabel(key: string) {
   const canonical = canonicalEventKey(key)
-  const base = Number(REPORT_POINTS[canonical] || 0)
-  const pair = SUCCESS_TO_PARTICIPATION[canonical]
-  if (pair && base && REPORT_POINTS[pair]) {
-    return `${base}+${REPORT_POINTS[pair]} = ${base + Number(REPORT_POINTS[pair])}`
-  }
-  return String(base)
+  return String(Number(REPORT_POINTS[canonical] || 0))
 }
 
 export function isVictoryEvent(key: string) {
@@ -156,10 +151,7 @@ export function isVictoryEvent(key: string) {
 
 export function pointsForReport(report: EventReport) {
   const key = canonicalEventKey(report.eventKey)
-  const base = Number(REPORT_POINTS[key] || 0)
-  const pair = SUCCESS_TO_PARTICIPATION[key]
-  if (pair && base) return base + Number(REPORT_POINTS[pair] || 0)
-  return base
+  return Number(REPORT_POINTS[key] || 0)
 }
 
 export function reportScreenshots(report: EventReport) {

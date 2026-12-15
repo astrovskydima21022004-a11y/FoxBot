@@ -327,10 +327,7 @@ function reportLabel(report) {
 
 function reportPointsValue(report) {
   const key = canonicalReportKey(report?.eventKey)
-  const base = Number(REPORT_POINTS[key] || 0)
-  const pair = SUCCESS_TO_PARTICIPATION[key]
-  if (pair && base) return base + Number(REPORT_POINTS[pair] || 0)
-  return base
+  return Number(REPORT_POINTS[key] || 0)
 }
 
 function mondayKeyFromDateKey(dateKey) {
