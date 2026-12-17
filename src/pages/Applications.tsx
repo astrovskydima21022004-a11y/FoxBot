@@ -296,26 +296,31 @@ export default function Applications({ state, guild }: { state: BotState; guild:
     !(config?.approveRoleIds?.length) ||
     !(config?.questions?.length)
 
-  const saveConfig = async () => {
+  const persistDraft = async (): Promise<{ ok: boolean; error?: string }> => {
     if (!draft.applyChannelId || !draft.reviewChannelId) {
-      setNotice({ kind: 'error', text: 'Выберите канал с кнопкой и канал для анкет.' })
-      return
+      return { ok: false, error: 'Выберите канал с кнопкой и канал для анкет.' }
     }
     const questions = draft.questions.map(question => ({ ...question, label: question.label.trim() }))
     if (!questions.length) {
-      setNotice({ kind: 'error', text: 'Добавьте хотя бы один вопрос анкеты.' })
-      return
+      return { ok: false, error: 'Добавьте хотя бы один вопрос анкеты.' }
     }
     if (questions.some(question => !question.label)) {
-      setNotice({ kind: 'error', text: 'У каждого вопроса должен быть текст.' })
-      return
+      return { ok: false, error: 'У каждого вопроса должен быть текст.' }
     }
+    const result = await api?.saveApplicationConfig({ ...draft, questions })
+    if (!result?.ok) {
+      return { ok: false, error: result?.error || 'Не удалось сохранить настройки.' }
+    }
+    return { ok: true }
+  }
+
+  const saveConfig = async () => {
     setBusy('save')
     setNotice(null)
-    const result = await api?.saveApplicationConfig({ ...draft, questions })
+    const result = await persistDraft()
     setBusy('')
-    if (!result?.ok) {
-      setNotice({ kind: 'error', text: result?.error || 'Не удалось сохранить настройки.' })
+    if (!result.ok) {
+      setNotice({ kind: 'error', text: result.error || 'Не удалось сохранить настройки.' })
       return
     }
     setNotice({ kind: 'ok', text: 'Настройки сохранены.' })
@@ -448,6 +453,12 @@ export default function Applications({ state, guild }: { state: BotState; guild:
   const publishPanel = async () => {
     setBusy('publish')
     setNotice(null)
+    const saved = await persistDraft()
+    if (!saved.ok) {
+      setBusy('')
+      setNotice({ kind: 'error', text: saved.error || 'Не удалось сохранить настройки.' })
+      return
+    }
     const result = await api?.publishApplicationPanel()
     setBusy('')
     if (!result?.ok) {
