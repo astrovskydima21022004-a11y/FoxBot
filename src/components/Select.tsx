@@ -48,16 +48,21 @@ export default function Select({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null
+      if (target && listRef.current?.contains(target)) return
+      setOpen(false)
+    }
     const onResize = () => setOpen(false)
     document.addEventListener('mousedown', onDoc)
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onResize, true)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', onDoc)
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onResize, true)
+      window.removeEventListener('scroll', onScroll, true)
     }
   }, [open])
 
@@ -109,7 +114,7 @@ export default function Select({
         createPortal(
           <div
             ref={listRef}
-            className="fox-pop fixed z-[90] max-h-[260px] overflow-y-auto rounded-[10px] border border-white/[0.1] bg-[#15121b] p-1 shadow-2xl"
+            className="fox-pop fixed z-[90] max-h-[260px] overflow-y-auto overscroll-contain rounded-[10px] border border-white/[0.1] bg-[#15121b] p-1 shadow-2xl"
             style={{
               left: placement.left,
               top: placement.top,
