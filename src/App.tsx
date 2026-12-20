@@ -78,6 +78,19 @@ const NAV: { id: Tab; label: string; hint: string; icon: typeof Users }[] = [
   { id: 'logs', label: 'Логи', hint: 'Журнал действий бота в Discord', icon: ScrollText },
 ]
 
+const NAV_GROUPS: { label: string; ids: Tab[] }[] = [
+  { label: 'Обзор', ids: ['overview'] },
+  {
+    label: 'Состав',
+    ids: ['members', 'roles', 'channels', 'applications', 'hires', 'departments', 'promotions']
+  },
+  {
+    label: 'Активность',
+    ids: ['reports', 'statistics', 'points', 'calc', 'activity', 'premiums', 'exchange', 'announcements']
+  },
+  { label: 'Система', ids: ['support', 'design', 'logs'] }
+]
+
 function fmtDate(value?: string | null) {
   if (!value) return '—'
   const date = new Date(value)
@@ -223,57 +236,74 @@ function Sidebar({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab
     : {}
 
   return (
-    <aside className="flex w-[236px] shrink-0 flex-col border-r border-[color:var(--fox-line)] bg-[#0b0910]">
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-4">
-        <Logo size={38} />
+    <aside className="app-side flex w-[232px] shrink-0 flex-col">
+      <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
+        <Logo size={36} />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-[14px] leading-none font-bold tracking-tight">FoxBot</span>
-            <span className="rounded border border-[color:var(--fox-line)] px-1 py-0.5 text-[7px] font-bold tracking-[0.12em] text-white/30 uppercase">
-              beta
+            <span className="rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[7px] font-bold tracking-[0.12em] text-white/35 uppercase">
+              v2
             </span>
           </div>
-          <div className="mt-1 text-[7.5px] tracking-[0.2em] text-white/30 uppercase">discord panel</div>
+          <div className="mt-1 text-[7.5px] tracking-[0.2em] text-white/30 uppercase">dashboard</div>
         </div>
       </div>
 
       <div className="px-3">
-        <div className="rounded-xl border border-[color:var(--fox-line)] bg-white/[0.018] px-3 py-2.5">
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
           <div className="flex items-center gap-2">
             <span
               className={`size-1.5 rounded-full ${
-                state.ready ? 'bg-emerald-400' : state.starting ? 'bg-amber-300 fox-pulse' : 'bg-white/20'
+                state.ready ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]' : state.starting ? 'bg-amber-300 fox-pulse' : 'bg-white/20'
               }`}
             />
             <span className="text-[10px] font-semibold text-white/65">
               {state.ready ? 'В сети' : state.starting ? 'Подключение' : 'Офлайн'}
             </span>
+            <span className="ml-auto truncate text-[8.5px] text-white/30">{state.bot?.name ?? '—'}</span>
           </div>
-          <div className="mt-1 truncate text-[9px] text-white/35">
-            {state.bot?.name ?? (state.configured ? 'Бот не запущен' : 'Токен не настроен')}
-          </div>
+          {!state.bot && (
+            <div className="mt-1 truncate text-[9px] text-white/30">
+              {state.configured ? 'Бот не запущен' : 'Токен не настроен'}
+            </div>
+          )}
         </div>
       </div>
 
-      <nav className="mt-4 flex flex-col gap-0.5 px-2.5">
-        <div className="px-2.5 pb-1.5 text-[7.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">Сервер</div>
-        {NAV.map(item => {
-          const Icon = item.icon
-          const active = tab === item.id && state.ready
+      <nav className="mt-1 min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+        {NAV_GROUPS.map(group => {
+          const items = group.ids
+            .map(id => NAV.find(entry => entry.id === id))
+            .filter((entry): entry is (typeof NAV)[number] => Boolean(entry))
           return (
-            <button
-              key={item.id}
-              type="button"
-              disabled={!state.ready}
-              onClick={() => onTab(item.id)}
-              className={`nav-item ${active ? 'nav-item-active' : ''}`}
-            >
-              <Icon className="size-3.5 shrink-0" />
-              <span className="truncate">{item.label}</span>
-              {counts[item.id] && (
-                <span className="ml-auto font-mono text-[8px] text-white/30">{counts[item.id]}</span>
-              )}
-            </button>
+            <div key={group.label}>
+              <div className="side-group-label">{group.label}</div>
+              <div className="flex flex-col gap-0.5">
+                {items.map(item => {
+                  const Icon = item.icon
+                  const active = tab === item.id && state.ready
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!state.ready}
+                      onClick={() => onTab(item.id)}
+                      className={`side-item ${active ? 'side-item-active' : ''}`}
+                      title={item.hint}
+                    >
+                      <Icon className="size-3.5 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                      {counts[item.id] && (
+                        <span className="ml-auto rounded-full bg-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] text-white/45">
+                          {counts[item.id]}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           )
         })}
         {!state.ready && (
@@ -283,7 +313,7 @@ function Sidebar({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab
         )}
       </nav>
 
-      <div className="mt-auto flex flex-col gap-1 px-3 pt-4 pb-3">
+      <div className="flex flex-col gap-1 border-t border-white/[0.05] px-3 pt-3 pb-3">
         <div className="px-1 pb-1 text-[7.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">Управление</div>
         {state.ready ? (
           <>
@@ -316,7 +346,7 @@ function PageHeader({
 }) {
   const api = bridge()
   return (
-    <header className="flex h-[62px] shrink-0 items-center gap-4 border-b border-[color:var(--fox-line)] bg-[#0a080d]/70 px-6 backdrop-blur-xl">
+    <header className="app-top flex h-[58px] shrink-0 items-center gap-4 px-6">
       <div className="min-w-0">
         <h1 className="truncate text-[15px] leading-tight font-bold tracking-tight">{title}</h1>
         <p className="mt-0.5 truncate text-[9.5px] text-white/35">{hint}</p>
@@ -914,124 +944,142 @@ function Logs({ state }: { state: BotState }) {
 function Overview({ guild, state, onTab }: { guild: GuildData; state: BotState; onTab: (tab: Tab) => void }) {
   const owner = guild.members.find(member => member.id === guild.ownerId)
   const channelCount = guild.channels.filter(channel => channel.type !== 'category').length
+  const pendingCount = state.applications?.filter(application => application.status === 'pending').length || 0
+  const weekReports = (state.reports || []).filter(report => Date.now() - new Date(report.createdAt).getTime() < 7 * 86_400_000)
+  const premiumTotal = (state as unknown as { premiums?: { total?: number } })?.premiums?.total ?? 0
   const recent = [...guild.members]
     .filter(member => Boolean(member.joinedAt) && !member.isBot)
     .sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt)))
     .slice(0, 6)
-  const stats = [
-    ['Участники', String(guild.memberCount), Users],
-    ['Роли', String(guild.roles.length), ShieldCheck],
-    ['Каналы', String(channelCount), Hash],
-    ['В кеше', `${guild.cachedMembers}/${guild.memberCount}`, RefreshCw],
+
+  const kpis = [
+    { label: 'Участники', value: String(guild.memberCount), caption: `${guild.cachedMembers} загружено`, icon: Users, accent: '#8b7bff' },
+    { label: 'Роли', value: String(guild.roles.length), caption: 'иерархия и права', icon: ShieldCheck, accent: '#ff3052' },
+    { label: 'Каналы', value: String(channelCount), caption: 'текст и голос', icon: Hash, accent: '#39e6d0' },
+    { label: 'Анкеты', value: String(pendingCount), caption: pendingCount ? 'ждут решения' : 'очередь пуста', icon: ClipboardList, accent: '#f5a524' }
+  ]
+
+  const quick = [
+    ['points', 'Баллы недели', Award],
+    ['calc', 'Калькулятор', Calculator],
+    ['reports', 'Отчёты', FileText],
+    ['applications', 'Анкеты', ClipboardList],
+    ['premiums', 'Премии', Wallet],
+    ['support', 'Обращения', AlertTriangle],
+    ['logs', 'Логи', ScrollText]
   ] as const
 
-  const info = [
+  const facts = [
     ['Создан', fmtDate(guild.createdAt)],
     ['Владелец', owner ? owner.displayName : `ID ${guild.ownerId}`],
-    ['Участников', String(guild.memberCount)],
-    ['Загружено', `${guild.cachedMembers} из ${guild.memberCount}`],
+    ['Роли', String(guild.roles.length)],
+    ['Каналы', String(channelCount)],
+    ['Отчётов за неделю', String(weekReports.length)]
   ]
 
   return (
-    <div className="fox-rise">
-      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map(([label, value, Icon]) => (
-          <div key={label} className="panel px-4 py-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[8px] font-semibold tracking-[0.16em] text-white/35 uppercase">{label}</span>
-              <span className="grid size-6 place-items-center rounded-md bg-[#ff3052]/[0.08] text-[color:var(--fox-accent-soft)]">
-                <Icon className="size-3" />
-              </span>
-            </div>
-            <div className="mt-2 font-mono text-[21px] leading-none font-bold text-white/90">{value}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <section className="panel p-5">
-          <div className="flex flex-wrap items-start gap-3.5">
+    <div className="fox-rise flex flex-col gap-2.5">
+      <div className="bento">
+        <section className="bento-tile bento-hero">
+          <div className="bento-glow" />
+          <div className="relative flex items-center gap-4">
             {guild.icon ? (
-              <img src={guild.icon} alt="" className="size-12 shrink-0 rounded-xl border border-[color:var(--fox-line)] object-cover" />
+              <img src={guild.icon} alt="" className="size-14 shrink-0 rounded-2xl border border-white/10 object-cover" />
             ) : (
-              <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-[color:var(--fox-accent)]/20 bg-[#ff3052]/[0.07] text-[14px] font-black text-[#ffb3c2]">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-[#ff3052]/25 to-[#8b7bff]/20 text-[16px] font-black text-white">
                 {initials(guild.name)}
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[17px] leading-tight font-bold">{guild.name}</h2>
+              <div className="kpi-label">Сервер</div>
+              <h2 className="mt-1 truncate text-[20px] leading-tight font-bold tracking-tight">{guild.name}</h2>
               <p className="mt-1 line-clamp-2 text-[9.5px] leading-relaxed text-white/35">
                 {guild.description || 'Описание сервера не задано.'}
               </p>
             </div>
-            <span className="rounded-md border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1 font-mono text-[8px] text-white/35">
+            <span className="hidden shrink-0 rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-mono text-[8px] text-white/35 sm:block">
               ID {guild.id}
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[11px] border border-white/[0.06] bg-white/[0.06] sm:grid-cols-4">
-            {info.map(([label, value]) => (
-              <div key={label} className="bg-[color:var(--fox-panel)] px-3 py-2.5">
-                <div className="text-[7.5px] tracking-[0.14em] text-white/35 uppercase">{label}</div>
-                <div className="mt-1 truncate text-[10.5px] font-semibold text-white/65">{value}</div>
+          <div className="relative mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-white/[0.06] bg-white/[0.06] sm:grid-cols-5">
+            {facts.map(([label, value]) => (
+              <div key={label} className="bg-[#12131c] px-3 py-2.5">
+                <div className="text-[7px] tracking-[0.14em] text-white/30 uppercase">{label}</div>
+                <div className="mt-1 truncate text-[10px] font-semibold text-white/70">{value}</div>
               </div>
-            ))}
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {(
-              [
-                ['members', 'Участники', String(guild.memberCount), Users],
-                ['roles', 'Роли', String(guild.roles.length), ShieldCheck],
-                ['channels', 'Каналы', String(channelCount), Hash],
-              ] as const
-            ).map(([id, label, count, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onTab(id)}
-                className="fox-btn fox-btn-ghost px-2.5 py-1.5 text-[9px]"
-              >
-                <Icon className="size-3 text-[color:var(--fox-accent-soft)]" />
-                {label}
-                <span className="font-mono text-white/35">{count}</span>
-              </button>
             ))}
           </div>
         </section>
 
-        <div className="flex flex-col gap-2.5">
-          <section className="panel p-4">
-            <div className="flex items-center gap-2">
-              <Bot className="size-3.5 text-[color:var(--fox-accent)]" />
-              <h3 className="text-[11px] font-bold">Бот</h3>
-            </div>
-            <div className="mt-2.5 flex flex-col gap-1.5">
-              {[
-                ['Имя', state.bot?.name ?? '—'],
-                ['Discord ID', state.bot?.id ?? '—'],
-                ['Статус', state.ready ? 'В сети' : 'Офлайн'],
-                ['Режим', 'Локальный'],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-2 text-[9.5px]">
-                  <span className="text-white/35">{label}</span>
-                  <span className="truncate font-mono text-white/55">{value}</span>
-                </div>
-              ))}
-            </div>
-          </section>
+        <section className="bento-tile bento-side flex flex-col">
+          <div className="flex items-center gap-2">
+            <span className={`size-1.5 rounded-full ${state.ready ? 'bg-emerald-400' : 'bg-amber-300'}`} />
+            <h3 className="text-[11px] font-bold">Бот</h3>
+            <span className="ml-auto rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[8px] font-semibold text-white/45">
+              {state.ready ? 'в сети' : 'офлайн'}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {[
+              ['Имя', state.bot?.name ?? '—'],
+              ['ID', state.bot?.id ?? '—'],
+              ['Режим', 'Удалённый'],
+              ['Сервер', String(state.guilds?.length ?? 1)]
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-[10px] border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <div className="text-[7px] tracking-[0.14em] text-white/30 uppercase">{label}</div>
+                <div className="mt-0.5 truncate font-mono text-[9.5px] text-white/70">{value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-auto pt-3 text-[8.5px] leading-relaxed text-white/30">
+            Бот работает на сервере отдельно от приложения: пересборка интерфейса его не затрагивает.
+          </div>
+        </section>
 
-          <section className="panel p-4">
-            <h3 className="text-[11px] font-bold">Локальный режим</h3>
-            <p className="mt-1.5 text-[9.5px] leading-relaxed text-white/30">
-              Бот живёт внутри FoxBot Launcher. Закроешь приложение — он уйдёт в офлайн, данные сервера останутся в Discord.
-            </p>
-          </section>
-        </div>
+        {kpis.map(item => {
+          const Icon = item.icon
+          return (
+            <section key={item.label} className="bento-tile bento-kpi">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="kpi-label">{item.label}</div>
+                  <div className="kpi-value mt-2">{item.value}</div>
+                </div>
+                <span
+                  className="grid size-8 place-items-center rounded-[10px] border"
+                  style={{ borderColor: `${item.accent}35`, background: `${item.accent}14`, color: item.accent }}
+                >
+                  <Icon className="size-3.5" />
+                </span>
+              </div>
+              <div className="mt-2 text-[8.5px] text-white/30">{item.caption}</div>
+            </section>
+          )
+        })}
       </div>
 
+      <section className="bento-tile">
+        <div className="flex items-center gap-2">
+          <h3 className="text-[11px] font-bold">Быстрый доступ</h3>
+          <span className="text-[8.5px] text-white/30">частые разделы в один клик</span>
+          {premiumTotal > 0 && (
+            <span className="ml-auto font-mono text-[9px] text-emerald-300/80">премии: {premiumTotal}</span>
+          )}
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {quick.map(([id, label, Icon]) => (
+            <button key={id} type="button" onClick={() => onTab(id)} className="quick-chip">
+              <Icon className="size-3 text-[color:var(--fox-accent-soft)]" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       {recent.length > 0 && (
-        <section className="panel mt-2.5 overflow-hidden">
+        <section className="panel overflow-hidden">
           <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3">
             <div>
               <h3 className="text-[12px] font-bold">Недавно вступили</h3>
@@ -1498,15 +1546,14 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="app-bg flex h-screen flex-col overflow-hidden">
       <TitleBar state={state} />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative z-10 flex min-h-0 flex-1">
         <Sidebar state={state} tab={tab} onTab={setTab} />
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader state={state} title={title} hint={hint} />
           <main className="relative min-h-0 flex-1 overflow-y-auto">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(760px_260px_at_28%_-30%,rgba(255,48,82,0.10),transparent_72%)]" />
-            <div className="relative mx-auto w-full max-w-[1160px] px-6 py-5">
+            <div className="relative mx-auto w-full max-w-[1180px] px-6 py-5">
               {state.warnings && state.warnings.length > 0 && (
                 <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-rose-400/30 bg-rose-500/[0.08] px-3 py-2.5 text-[9.5px] text-rose-100/85">
                   <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
