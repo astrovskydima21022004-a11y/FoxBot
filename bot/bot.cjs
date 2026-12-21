@@ -4295,6 +4295,9 @@ function buildPremiumReport(weekOffset = 0) {
 
   const result = []
   for (const user of users.values()) {
+    const member = guild.members.cache.get(String(user.userId))
+    const memberName = member?.displayName || member?.user?.globalName || member?.user?.username || ''
+    if (memberName) user.name = memberName
     const adj = premiums.getAdjustment(guild.id, weekKey, user.userId)
     const items = []
 
