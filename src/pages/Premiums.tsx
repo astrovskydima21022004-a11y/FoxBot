@@ -242,7 +242,11 @@ export default function Premiums() {
     void load()
   }, [load])
 
-  const user = useMemo(() => report?.users.find(item => item.userId === selected) || null, [report, selected])
+  const visibleUsers = useMemo(
+    () => (report?.users || []).filter(item => item.total > 0 && !report?.issued?.[item.userId]),
+    [report]
+  )
+  const user = useMemo(() => visibleUsers.find(item => item.userId === selected) || null, [visibleUsers, selected])
 
   async function saveConfig() {
     if (!api || !draft) return
@@ -279,6 +283,13 @@ export default function Premiums() {
     try {
       const result = await api.payPremium({ userId: user.userId, weekOffset })
       apply(result)
+      if (result.ok) {
+        const rest = (result.report?.users || []).filter(
+          (item: PremiumUser) =>
+            item.total > 0 && !result.report?.issued?.[item.userId] && item.userId !== user.userId
+        )
+        setSelected(rest[0]?.userId ?? null)
+      }
       setNote(result.ok ? `Премия выдана: ${money(result.total || 0)}` : result.error || 'Не удалось выдать премию')
     } catch (caught) {
       setNote(String((caught as Error)?.message || caught))
@@ -539,13 +550,13 @@ export default function Premiums() {
           <div className="flex items-center gap-2">
             <Wallet className="size-3.5 text-[color:var(--fox-accent)]" />
             <h4 className="text-[11px] font-bold">Список на премии</h4>
-            <span className="ml-auto font-mono text-[9px] text-white/30">{report?.users.length || 0}</span>
+            <span className="ml-auto font-mono text-[9px] text-white/30">{visibleUsers.length}</span>
           </div>
 
           <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
             <div className="flex max-h-[360px] flex-col gap-1 overflow-y-auto pr-1">
-              {!report?.users.length && <div className="text-[9px] text-white/30">Нет данных за неделю.</div>}
-              {(report?.users || []).map(item => (
+              {!visibleUsers.length && <div className="text-[9px] text-white/30">Нет начислений или все премии уже выданы.</div>}
+              {visibleUsers.map(item => (
                 <button
                   key={item.userId}
                   type="button"
