@@ -285,7 +285,10 @@ async function remoteRequest(pathname, { method = 'POST', body } = {}) {
     } catch {
       data = null
     }
-    if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`)
+    if (!response.ok) {
+      if (response.status === 429) throw new Error('Слишком частые запросы к серверу — подождите минуту или нажмите «Переподключиться»')
+      throw new Error(data?.error || `HTTP ${response.status}`)
+    }
     return data ?? { ok: true }
   } catch (error) {
     if (error?.name === 'AbortError') throw new Error('Сервер не отвечает')
@@ -300,8 +303,11 @@ function startRemotePolling() {
   if (!readRemoteConfig()) return
   let busy = false
   let fullLoaded = false
+  let backoffUntil = 0
   const tick = async () => {
     if (busy) return
+    if (Date.now() < backoffUntil) return
+    if (mainWindow && !mainWindow.isDestroyed() && (mainWindow.isMinimized() || !mainWindow.isVisible())) return
     busy = true
     try {
       const light = fullLoaded
@@ -320,14 +326,28 @@ function startRemotePolling() {
         fullLoaded = true
       }
     } catch (error) {
-      emitState({ ...emptyState(String(error?.message || error)), remote: true, configured: true })
+      const message = String(error?.message || error)
+      if (/\b429\b|Слишком частые запросы/.test(message)) {
+        backoffUntil = Date.now() + 60_000
+        if (lastState?.ready) return
+      }
+      emitState({ ...emptyState(message), remote: true, configured: true })
     } finally {
       busy = false
     }
   }
   tick()
-  remoteTimer = setInterval(tick, 5000)
+  remoteTimer = setInterval(tick, 15000)
   if (remoteTimer.unref) remoteTimer.unref()
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const wake = () => {
+      backoffUntil = 0
+      tick()
+    }
+    mainWindow.on('restore', wake)
+    mainWindow.on('show', wake)
+    mainWindow.on('focus', wake)
+  }
 }
 
 function stopRemotePolling() {
