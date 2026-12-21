@@ -128,10 +128,10 @@ function setPanel(panel) {
 function getAdjustment(guildId, weekKey, userId) {
   const guild = store.adjustments[String(guildId)] || {}
   const week = guild[String(weekKey)] || {}
-  return week[String(userId)] || { removed: {}, counts: {} }
+  return week[String(userId)] || { removed: {}, counts: {}, amounts: {} }
 }
 
-function setAdjustment({ guildId, weekKey, userId, itemId, removed, count }) {
+function setAdjustment({ guildId, weekKey, userId, itemId, removed, count, amount }) {
   const gid = String(guildId || '')
   const week = String(weekKey || '')
   const uid = String(userId || '')
@@ -139,7 +139,8 @@ function setAdjustment({ guildId, weekKey, userId, itemId, removed, count }) {
   if (!gid || !week || !uid || !id) return false
   store.adjustments[gid] = store.adjustments[gid] || {}
   store.adjustments[gid][week] = store.adjustments[gid][week] || {}
-  const entry = store.adjustments[gid][week][uid] || { removed: {}, counts: {} }
+  const entry = store.adjustments[gid][week][uid] || { removed: {}, counts: {}, amounts: {} }
+  entry.amounts = entry.amounts || {}
   if (typeof removed === 'boolean') {
     if (removed) entry.removed[id] = true
     else delete entry.removed[id]
@@ -147,6 +148,10 @@ function setAdjustment({ guildId, weekKey, userId, itemId, removed, count }) {
   if (count !== undefined) {
     const value = Math.max(0, Math.round(Number(count) || 0))
     entry.counts[id] = value
+  }
+  if (amount !== undefined) {
+    if (amount === null) delete entry.amounts[id]
+    else entry.amounts[id] = Math.max(0, Math.round(Number(amount) || 0))
   }
   store.adjustments[gid][week][uid] = entry
   dirty = true

@@ -18,6 +18,85 @@ import {
 } from 'lucide-react'
 import { bridge, type PremiumConfig, type PremiumItem, type PremiumReport, type PremiumUser } from '../types'
 
+function AmountEdit({
+  value,
+  overridden,
+  disabled,
+  onCommit,
+}: {
+  value: number
+  overridden: boolean
+  disabled?: boolean
+  onCommit: (next: number | null) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(String(value))
+
+  useEffect(() => {
+    if (!editing) setText(String(value))
+  }, [value, editing])
+
+  if (disabled) {
+    return <span className="w-20 text-right font-mono text-[9px] text-white/40">{money(value)}</span>
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setText(String(value))
+          setEditing(true)
+        }}
+        title="Нажмите, чтобы изменить сумму"
+        className={`flex h-5 w-20 items-center justify-end gap-1 rounded px-1 font-mono text-[9px] hover:bg-white/[0.07] ${
+          overridden ? 'text-amber-200' : 'text-emerald-200/80'
+        }`}
+      >
+        {overridden && <span className="size-1.5 shrink-0 rounded-full bg-amber-300" />}
+        {money(value)}
+      </button>
+    )
+  }
+
+  const commit = () => {
+    const parsed = Math.max(0, Math.round(Number(text.replace(/\D/g, '')) || 0))
+    setEditing(false)
+    if (parsed !== value) onCommit(parsed)
+  }
+
+  return (
+    <span className="flex w-24 items-center gap-1">
+      <input
+        autoFocus
+        value={text}
+        inputMode="numeric"
+        onChange={event => setText(event.target.value.replace(/\D/g, ''))}
+        onBlur={commit}
+        onKeyDown={event => {
+          if (event.key === 'Enter') commit()
+          if (event.key === 'Escape') setEditing(false)
+        }}
+        className="h-5 w-full rounded border border-[color:var(--fox-accent)]/50 bg-black/40 px-1 text-right font-mono text-[9px] text-white outline-none"
+      />
+      {overridden && (
+        <button
+          type="button"
+          onMouseDown={event => {
+            event.preventDefault()
+            setEditing(false)
+            onCommit(null)
+          }}
+          title="Сбросить к расчёту по ставке"
+          className="shrink-0 text-white/40 hover:text-white"
+        >
+          ×
+        </button>
+      )}
+    </span>
+  )
+}
+
 const ACTIVITIES: Array<{ key: string; label: string }> = [
   { key: 'bizwar_participation', label: 'Участие в бизваре' },
   { key: 'raid_participation', label: 'Участие в налёте' },
@@ -180,14 +259,16 @@ export default function Premiums() {
     }
   }
 
-  async function adjust(item: PremiumItem, patch: { removed?: boolean; count?: number }) {
+  async function adjust(item: PremiumItem, patch: { removed?: boolean; count?: number; amount?: number | null }) {
     if (!api || !user) return
-    const result = await api.setPremiumAdjustment({
+    const body: { userId: string; itemId: string; weekOffset: number; removed?: boolean; count?: number; amount?: number | null } = {
       userId: user.userId,
       itemId: item.id,
       weekOffset,
       ...patch,
-    })
+    }
+    if ('count' in patch) body.amount = null
+    const result = await api.setPremiumAdjustment(body)
     apply(result)
   }
 
@@ -524,7 +605,12 @@ export default function Premiums() {
                               </button>
                             </>
                           )}
-                          <span className="w-16 text-right font-mono text-[9px] text-white/70">{money(item.total)}</span>
+                          <AmountEdit
+                            value={item.total}
+                            overridden={Boolean(item.overridden)}
+                            disabled={item.removed}
+                            onCommit={next => void adjust(item, { amount: next })}
+                          />
                           <button
                             type="button"
                             onClick={() => void adjust(item, { removed: !item.removed })}

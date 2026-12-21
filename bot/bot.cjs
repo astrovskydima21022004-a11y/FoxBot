@@ -4383,6 +4383,18 @@ function buildPremiumReport(weekOffset = 0) {
       })
     }
 
+    const overrides = adj.amounts || {}
+    for (const item of items) {
+      if (item.removed) {
+        item.total = 0
+        continue
+      }
+      if (overrides[item.id] !== undefined && overrides[item.id] !== null) {
+        item.total = Math.max(0, Math.round(Number(overrides[item.id]) || 0))
+        item.overridden = true
+      }
+    }
+
     const total = items.reduce((sum, item) => sum + (item.removed ? 0 : item.total), 0)
     result.push({ userId: user.userId, name: user.name, total, items })
   }
@@ -4567,7 +4579,8 @@ function setPremiumAdjustment(payload = {}) {
     userId: payload.userId,
     itemId: payload.itemId,
     removed: payload.removed,
-    count: payload.count
+    count: payload.count,
+    amount: payload.amount
   })
   if (!saved) return { ok: false, error: 'Не удалось сохранить изменение.' }
   return getPremiums(weekOffset)

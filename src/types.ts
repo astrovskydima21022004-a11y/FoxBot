@@ -356,6 +356,7 @@ export type PremiumItem = {
   unit: number
   total: number
   removed: boolean
+  overridden?: boolean
   shots: string[]
   urls?: string[]
 }
@@ -528,6 +529,7 @@ export type FoxBridge = {
     itemId: string
     removed?: boolean
     count?: number
+    amount?: number | null
     weekOffset?: number
   }) => Promise<PremiumsPayload>
   publishPremiumPanel: () => Promise<ActionResult & { channelId?: string }>
