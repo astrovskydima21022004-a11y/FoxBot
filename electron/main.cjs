@@ -403,7 +403,18 @@ app.on('window-all-closed', async () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-ipcMain.handle('bot:status', async () => lastState || emptyState())
+ipcMain.handle('bot:status', async () => {
+  if (readRemoteConfig()) {
+    try {
+      const fresh = await remoteRequest('/api/state', { method: 'GET' })
+      if (fresh && typeof fresh === 'object') {
+        emitState({ ...fresh, remote: true, configured: true })
+        return lastState
+      }
+    } catch {}
+  }
+  return lastState || emptyState()
+})
 
 ipcMain.handle('remote:config:get', () => {
   const config = readRemoteConfig()
