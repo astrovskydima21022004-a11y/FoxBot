@@ -4395,8 +4395,11 @@ function buildPremiumReport(weekOffset = 0) {
       }
     }
 
-    const total = items.reduce((sum, item) => sum + (item.removed ? 0 : item.total), 0)
-    result.push({ userId: user.userId, name: user.name, total, items })
+    const calculatedTotal = items.reduce((sum, item) => sum + (item.removed ? 0 : item.total), 0)
+    const totalOverride = adj.totalOverride
+    const hasOverride = totalOverride !== undefined && totalOverride !== null
+    const total = hasOverride ? Math.max(0, Math.round(Number(totalOverride) || 0)) : calculatedTotal
+    result.push({ userId: user.userId, name: user.name, total, calculatedTotal, totalOverridden: hasOverride, items })
   }
 
   result.sort((a, b) => b.total - a.total)

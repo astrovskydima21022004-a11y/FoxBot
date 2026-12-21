@@ -128,7 +128,7 @@ function setPanel(panel) {
 function getAdjustment(guildId, weekKey, userId) {
   const guild = store.adjustments[String(guildId)] || {}
   const week = guild[String(weekKey)] || {}
-  return week[String(userId)] || { removed: {}, counts: {}, amounts: {} }
+  return week[String(userId)] || { removed: {}, counts: {}, amounts: {}, totalOverride: null }
 }
 
 function setAdjustment({ guildId, weekKey, userId, itemId, removed, count, amount }) {
@@ -141,6 +141,14 @@ function setAdjustment({ guildId, weekKey, userId, itemId, removed, count, amoun
   store.adjustments[gid][week] = store.adjustments[gid][week] || {}
   const entry = store.adjustments[gid][week][uid] || { removed: {}, counts: {}, amounts: {} }
   entry.amounts = entry.amounts || {}
+  if (id === '__total__') {
+    if (amount === null || amount === undefined) delete entry.totalOverride
+    else entry.totalOverride = Math.max(0, Math.round(Number(amount) || 0))
+    store.adjustments[gid][week][uid] = entry
+    dirty = true
+    flush()
+    return true
+  }
   if (typeof removed === 'boolean') {
     if (removed) entry.removed[id] = true
     else delete entry.removed[id]

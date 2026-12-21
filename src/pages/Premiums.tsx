@@ -263,6 +263,17 @@ export default function Premiums() {
     }
   }
 
+  async function setTotal(userId: string, amount: number | null) {
+    if (!api) return
+    const result = await api.setPremiumAdjustment({
+      userId,
+      itemId: '__total__',
+      weekOffset,
+      amount,
+    })
+    apply(result)
+  }
+
   async function adjust(item: PremiumItem, patch: { removed?: boolean; count?: number; amount?: number | null }) {
     if (!api || !user) return
     const body: { userId: string; itemId: string; weekOffset: number; removed?: boolean; count?: number; amount?: number | null } = {
@@ -344,6 +355,35 @@ export default function Premiums() {
           Обновить
         </button>
       </div>
+
+      <section className="bento-tile flex flex-wrap items-center gap-4 py-3.5">
+        <div className="bento-glow" />
+        <div className="relative flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-[11px] border border-emerald-400/30 bg-emerald-400/[0.12] text-emerald-300">
+            <Wallet className="size-4" />
+          </span>
+          <div>
+            <div className="kpi-label">Сумма на премии за неделю</div>
+            <div className="mt-1 font-mono text-[22px] leading-none font-bold text-white/90">
+              {money(visibleUsers.reduce((sum, item) => sum + item.total, 0))}
+            </div>
+          </div>
+        </div>
+        <div className="relative ml-auto flex flex-wrap items-center gap-5 text-[9px] text-white/40">
+          <div>
+            <div className="kpi-label">Получателей</div>
+            <div className="mt-1 font-mono text-[13px] font-bold text-white/75">{visibleUsers.length}</div>
+          </div>
+          <div>
+            <div className="kpi-label">Неделя</div>
+            <div className="mt-1 font-mono text-[11px] text-white/60">{report ? `${new Date(report.start).toLocaleDateString('ru-RU')} — ${new Date(report.end).toLocaleDateString('ru-RU')}` : '—'}</div>
+          </div>
+          <div>
+            <div className="kpi-label">Выдано</div>
+            <div className="mt-1 font-mono text-[13px] font-bold text-white/75">{Object.keys(report?.issued || {}).length}</div>
+          </div>
+        </div>
+      </section>
 
       {(error || note) && (
         <div className={`rounded-[9px] border px-3 py-2 text-[10px] ${error ? 'border-rose-400/20 bg-rose-400/[0.06] text-rose-200/80' : 'border-white/[0.06] bg-white/[0.015] text-white/45'}`}>
@@ -578,7 +618,16 @@ export default function Premiums() {
                 <>
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-white/85">{user.name}</span>
-                    <span className="font-mono text-[11px] font-bold text-emerald-200/90">{money(user.total)}</span>
+                    <AmountEdit
+                      value={user.total}
+                      overridden={Boolean(user.totalOverridden)}
+                      onCommit={next => void setTotal(user.userId, next)}
+                    />
+                    {user.totalOverridden && (
+                      <span className="text-[8px] text-amber-200/70" title={`Расчёт по ставкам: ${money(user.calculatedTotal || 0)}`}>
+                        ручная сумма
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <button

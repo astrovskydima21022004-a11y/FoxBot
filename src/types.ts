@@ -365,6 +365,8 @@ export type PremiumUser = {
   userId: string
   name: string
   total: number
+  calculatedTotal?: number
+  totalOverridden?: boolean
   items: PremiumItem[]
 }
 
