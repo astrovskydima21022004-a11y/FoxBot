@@ -3,6 +3,7 @@ import { Check, Copy, Minus, Plus, RotateCcw, ShoppingBag } from 'lucide-react'
 import { EXCHANGE_GROUPS, EXCHANGE_ITEMS } from '../exchange'
 
 const STORAGE_KEY = 'foxbot-exchange-calc'
+const AVAILABLE_KEY = 'foxbot-exchange-available'
 
 function loadQuantities(): Record<string, number> {
   try {
@@ -30,6 +31,13 @@ function pluralPoints(value: number) {
 
 export default function Exchange() {
   const [quantities, setQuantities] = useState<Record<string, number>>(loadQuantities)
+  const [available, setAvailable] = useState<number>(() => {
+    try {
+      return Math.max(0, Math.floor(Number(localStorage.getItem(AVAILABLE_KEY)) || 0))
+    } catch {
+      return 0
+    }
+  })
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -37,6 +45,12 @@ export default function Exchange() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(quantities))
     } catch {}
   }, [quantities])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AVAILABLE_KEY, String(available || 0))
+    } catch {}
+  }, [available])
 
   const selected = useMemo(
     () =>
@@ -50,6 +64,7 @@ export default function Exchange() {
 
   const total = selected.reduce((acc, item) => acc + item.sum, 0)
   const positions = selected.reduce((acc, item) => acc + item.count, 0)
+  const remaining = available - total
 
   function change(id: string, delta: number) {
     setQuantities(current => {
@@ -86,6 +101,13 @@ export default function Exchange() {
       '',
       `Итого: ${total} ${pluralPoints(total)}`
     ]
+    if (available > 0) {
+      lines.push(
+        remaining >= 0
+          ? `Остаток: ${remaining} ${pluralPoints(remaining)}`
+          : `Не хватает: ${Math.abs(remaining)} ${pluralPoints(Math.abs(remaining))}`
+      )
+    }
     try {
       await navigator.clipboard.writeText(lines.join('\n'))
       setCopied(true)
@@ -191,6 +213,31 @@ export default function Exchange() {
               <span className="font-mono text-[26px] font-bold leading-none text-white/90">{total}</span>
               <span className="text-[9px] text-white/35">{pluralPoints(total)}</span>
             </div>
+          </div>
+
+          <div className="rounded-[9px] border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[8.5px] uppercase tracking-wide text-white/30">Есть баллов</span>
+              <input
+                value={available ? String(available) : ''}
+                onChange={event => {
+                  setAvailable(Math.max(0, Math.min(9_999_999, Math.floor(Number(event.target.value.replace(/\D/g, '')) || 0))))
+                  setCopied(false)
+                }}
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Сколько баллов есть"
+                className="h-7 w-24 rounded-[7px] border border-white/[0.09] bg-black/30 px-2 text-right font-mono text-[11px] text-white outline-none placeholder:text-white/25 focus:border-[color:var(--fox-accent)]/50"
+              />
+            </div>
+            {available > 0 && (
+              <div className="mt-2 flex items-center justify-between gap-2 text-[9px]">
+                <span className="text-white/35">Останется после обмена</span>
+                <span className={`font-mono font-bold ${remaining < 0 ? 'text-rose-300' : 'text-emerald-300/85'}`}>
+                  {remaining < 0 ? `не хватает ${Math.abs(remaining)}` : `${remaining} ${pluralPoints(remaining)}`}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex max-h-[38vh] flex-col gap-1 overflow-y-auto">
