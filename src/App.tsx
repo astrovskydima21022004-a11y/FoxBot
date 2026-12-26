@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity as ActivityGlyph,
   AlertTriangle,
@@ -37,20 +37,20 @@ import {
 } from 'lucide-react'
 import { Award, Wallet, Palette, LifeBuoy, ShoppingBag, Calculator } from 'lucide-react'
 import { bridge, EMPTY_STATE, type AntiLeakConfig, type BotState, type GuildChannel, type GuildData, type GuildMember, type GuildRole } from './types'
-import Applications from './pages/Applications'
-import Reports from './pages/Reports'
-import Announcements from './pages/Announcements'
-import Statistics from './pages/Statistics'
-import Hires from './pages/Hires'
-import Departments from './pages/Departments'
-import Promotions from './pages/Promotions'
-import Points from './pages/Points'
-import ActivityPage from './pages/Activity'
-import Premiums from './pages/Premiums'
-import Design from './pages/Design'
-import Support from './pages/Support'
-import Exchange from './pages/Exchange'
-import Calc from './pages/Calc'
+const Applications = lazy(() => import('./pages/Applications'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Announcements = lazy(() => import('./pages/Announcements'))
+const Statistics = lazy(() => import('./pages/Statistics'))
+const Hires = lazy(() => import('./pages/Hires'))
+const Departments = lazy(() => import('./pages/Departments'))
+const Promotions = lazy(() => import('./pages/Promotions'))
+const Points = lazy(() => import('./pages/Points'))
+const ActivityPage = lazy(() => import('./pages/Activity'))
+const Premiums = lazy(() => import('./pages/Premiums'))
+const Design = lazy(() => import('./pages/Design'))
+const Support = lazy(() => import('./pages/Support'))
+const Exchange = lazy(() => import('./pages/Exchange'))
+const Calc = lazy(() => import('./pages/Calc'))
 import Select from './components/Select'
 import { playTabSound } from './clickSound'
 
@@ -137,6 +137,14 @@ function Logo({ size = 40 }: { size?: number }) {
   )
 }
 
+function TabLoading() {
+  return (
+    <section className="panel flex items-center justify-center gap-2 p-14 text-[10px] text-white/30">
+      <Loader2 className="size-4 fox-spin text-[color:var(--fox-accent)]" /> Загрузка раздела…
+    </section>
+  )
+}
+
 function StatusPill({ state }: { state: BotState }) {
   if (state.starting || (state.running && !state.ready)) {
     return (
@@ -194,34 +202,7 @@ function TitleBar({ state }: { state: BotState }) {
   )
 }
 
-function SidebarAction({
-  icon: Icon,
-  label,
-  onClick,
-  disabled,
-  variant = 'ghost',
-}: {
-  icon: typeof Power
-  label: string
-  onClick?: () => void
-  disabled?: boolean
-  variant?: 'ghost' | 'primary' | 'danger'
-}) {
-  const tone =
-    variant === 'primary'
-      ? 'fox-btn-primary'
-      : variant === 'danger'
-        ? 'fox-btn-ghost text-rose-200/60 hover:text-rose-100'
-        : 'fox-btn-ghost'
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`fox-btn w-full justify-start px-2.5 py-2 ${tone}`}>
-      <Icon className="size-3.5" />
-      {label}
-    </button>
-  )
-}
-
-function Sidebar({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab: Tab) => void }) {
+function Rail({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab: Tab) => void }) {
   const api = bridge()
   const guild = state.guild
   const channelCount = guild ? guild.channels.filter(channel => channel.type !== 'category').length : 0
@@ -236,123 +217,107 @@ function Sidebar({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab
     : {}
 
   return (
-    <aside className="app-side flex w-[232px] shrink-0 flex-col">
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
-        <Logo size={36} />
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[14px] leading-none font-bold tracking-tight">FoxBot</span>
-            <span className="rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[7px] font-bold tracking-[0.12em] text-white/35 uppercase">
-              v2
-            </span>
-          </div>
-          <div className="mt-1 text-[7.5px] tracking-[0.2em] text-white/30 uppercase">dashboard</div>
-        </div>
+    <aside className="fox-rail">
+      <div className="mb-1 grid place-items-center" title="FoxBot · панель управления">
+        <Logo size={38} />
       </div>
-
-      <div className="px-3">
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            <span
-              className={`size-1.5 rounded-full ${
-                state.ready ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]' : state.starting ? 'bg-amber-300 fox-pulse' : 'bg-white/20'
-              }`}
-            />
-            <span className="text-[10px] font-semibold text-white/65">
-              {state.ready ? 'В сети' : state.starting ? 'Подключение' : 'Офлайн'}
-            </span>
-            <span className="ml-auto truncate text-[8.5px] text-white/30">{state.bot?.name ?? '—'}</span>
-          </div>
-          {!state.bot && (
-            <div className="mt-1 truncate text-[9px] text-white/30">
-              {state.configured ? 'Бот не запущен' : 'Токен не настроен'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <nav className="mt-1 min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
-        {NAV_GROUPS.map(group => {
+      <nav className="rail-scroll">
+        {NAV_GROUPS.map((group, groupIndex) => {
           const items = group.ids
             .map(id => NAV.find(entry => entry.id === id))
             .filter((entry): entry is (typeof NAV)[number] => Boolean(entry))
           return (
-            <div key={group.label}>
-              <div className="side-group-label">{group.label}</div>
-              <div className="flex flex-col gap-0.5">
-                {items.map(item => {
-                  const Icon = item.icon
-                  const active = tab === item.id && state.ready
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={!state.ready}
-                      onClick={() => onTab(item.id)}
-                      className={`side-item ${active ? 'side-item-active' : ''}`}
-                      title={item.hint}
-                    >
-                      <Icon className="size-3.5 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                      {counts[item.id] && (
-                        <span className="ml-auto rounded-full bg-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] text-white/45">
-                          {counts[item.id]}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
+            <div key={group.label} className="contents">
+              {groupIndex > 0 && items.length > 0 && <div className="rail-sep" />}
+              {items.map(item => {
+                const Icon = item.icon
+                const active = tab === item.id && state.ready
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!state.ready}
+                    onClick={() => onTab(item.id)}
+                    className={`rail-item ${active ? 'rail-item-active' : ''}`}
+                    title={`${item.label} — ${item.hint}`}
+                    aria-label={item.label}
+                  >
+                    <Icon className="size-[17px]" strokeWidth={active ? 2.2 : 1.8} />
+                    {counts[item.id] && <span className="rail-badge">{counts[item.id]}</span>}
+                  </button>
+                )
+              })}
             </div>
           )
         })}
-        {!state.ready && (
-          <div className="px-2.5 pt-2 text-[9px] leading-relaxed text-white/30">
-            Разделы откроются после подключения к Discord.
-          </div>
-        )}
       </nav>
-
-      <div className="flex flex-col gap-1 border-t border-white/[0.05] px-3 pt-3 pb-3">
-        <div className="px-1 pb-1 text-[7.5px] font-semibold tracking-[0.2em] text-white/30 uppercase">Управление</div>
+      <div className="flex flex-col items-center gap-1.5 border-t border-white/[0.05] pt-2">
         {state.ready ? (
           <>
-            <SidebarAction icon={RefreshCw} label="Обновить" onClick={() => api?.refresh()} />
-            <SidebarAction icon={RotateCw} label="Перезапустить" onClick={() => api?.restart()} />
-            <SidebarAction icon={Power} label="Остановить" variant="danger" onClick={() => api?.stop()} />
+            <button type="button" className="rail-control" title="Обновить" onClick={() => api?.refresh()}>
+              <RefreshCw className="size-3.5" />
+            </button>
+            <button type="button" className="rail-control" title="Перезапустить" onClick={() => api?.restart()}>
+              <RotateCw className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="rail-control rail-control-danger"
+              title="Остановить бота"
+              onClick={() => api?.stop()}
+            >
+              <Power className="size-3.5" />
+            </button>
           </>
         ) : (
-          <SidebarAction
-            icon={Power}
-            label={state.starting ? 'Подключение…' : 'Запустить'}
-            variant="primary"
+          <button
+            type="button"
+            className={`rail-control ${state.configured && !state.starting ? 'rail-control-primary' : ''}`}
+            title={state.starting ? 'Подключение…' : 'Запустить бота'}
             disabled={state.starting || !state.configured}
             onClick={() => api?.start()}
-          />
+          >
+            {state.starting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />}
+          </button>
         )}
       </div>
     </aside>
   )
 }
 
-function PageHeader({
+function TopBar({
   state,
   title,
   hint,
+  onPalette,
 }: {
   state: BotState
   title: string
   hint: string
+  onPalette: () => void
 }) {
   const api = bridge()
   return (
-    <header className="app-top flex h-[58px] shrink-0 items-center gap-4 px-6">
+    <header className="app-top flex h-[64px] shrink-0 items-center gap-4 px-6">
       <div className="min-w-0">
-        <h1 className="truncate text-[15px] leading-tight font-bold tracking-tight">{title}</h1>
-        <p className="mt-0.5 truncate text-[9.5px] text-white/35">{hint}</p>
+        <div className="flex items-center gap-2">
+          <span className="h-4 w-[3px] rounded-full bg-gradient-to-b from-[#ff3052] to-[#ff7a90]" />
+          <h1 className="truncate text-[16px] leading-none font-bold tracking-tight">{title}</h1>
+        </div>
+        <p className="mt-1.5 truncate pl-[11px] text-[9.5px] text-white/35">{hint}</p>
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onPalette}
+          className="flex h-8 items-center gap-2 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-2.5 text-[10px] text-white/35 transition-colors hover:border-white/15 hover:text-white/65"
+          title="Быстрый переход (Ctrl+K)"
+        >
+          <Search className="size-3.5" />
+          <span className="hidden lg:inline">Перейти к разделу…</span>
+          <span className="cmd-kbd ml-1 hidden md:inline-flex">Ctrl K</span>
+        </button>
         {state.guild && (
           <div className="hidden items-center gap-1.5 sm:flex">
             <Server className="size-3 text-white/35" />
@@ -360,20 +325,125 @@ function PageHeader({
               value={state.guildId ?? state.guild.id}
               onChange={id => api?.selectGuild(id)}
               options={state.guilds.map(item => ({ value: item.id, label: item.name }))}
-              className="no-drag w-[210px]"
+              className="no-drag w-[190px]"
               size="sm"
             />
           </div>
         )}
         <StatusPill state={state} />
         {state.bot && (
-          <div className="hidden items-center gap-1.5 rounded-lg border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1.5 text-[9.5px] text-white/35 md:flex">
+          <div className="hidden items-center gap-1.5 rounded-[10px] border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1.5 text-[9.5px] text-white/45 md:flex">
             <Bot className="size-3 text-[color:var(--fox-accent)]" />
             {state.bot.name}
           </div>
         )}
       </div>
     </header>
+  )
+}
+
+function CommandPalette({
+  open,
+  current,
+  ready,
+  onClose,
+  onPick,
+}: {
+  open: boolean
+  current: Tab
+  ready: boolean
+  onClose: () => void
+  onPick: (tab: Tab) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [index, setIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const items = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return NAV.filter(item => !q || item.label.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q))
+  }, [query])
+
+  useEffect(() => {
+    if (!open) return
+    setQuery('')
+    setIndex(0)
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30)
+    return () => window.clearTimeout(timer)
+  }, [open])
+
+  useEffect(() => {
+    setIndex(0)
+  }, [query])
+
+  if (!open) return null
+
+  const pick = (id: Tab) => {
+    onPick(id)
+    onClose()
+  }
+
+  return (
+    <div className="cmd-overlay" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+      <div className="cmd-panel">
+        <div className="flex items-center gap-3 px-5">
+          <Search className="size-4 shrink-0 text-[color:var(--fox-accent-soft)]" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setIndex(value => (items.length ? (value + 1) % items.length : 0))
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setIndex(value => (items.length ? (value - 1 + items.length) % items.length : 0))
+              } else if (event.key === 'Enter') {
+                event.preventDefault()
+                const target = items[index]
+                if (target && ready) pick(target.id)
+              } else if (event.key === 'Escape') {
+                onClose()
+              }
+            }}
+            placeholder="Поиск раздела: участники, баллы, отчёты…"
+            className="cmd-input"
+          />
+          <span className="cmd-kbd shrink-0">Esc</span>
+        </div>
+        <div className="cmd-list">
+          {items.length === 0 && (
+            <div className="px-3 py-6 text-center text-[10.5px] text-white/30">Ничего не найдено</div>
+          )}
+          {items.map((item, itemIndex) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={!ready}
+                onMouseEnter={() => setIndex(itemIndex)}
+                onClick={() => pick(item.id)}
+                className={`cmd-item ${itemIndex === index ? 'cmd-item-active' : ''} ${!ready ? 'cursor-not-allowed opacity-35' : ''}`}
+              >
+                <span className="grid size-7 shrink-0 place-items-center rounded-[9px] border border-white/[0.07] bg-white/[0.03]">
+                  <Icon className="size-3.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11.5px] font-semibold text-white/90">{item.label}</span>
+                  <span className="block truncate text-[9px] text-white/35">{item.hint}</span>
+                </span>
+                {current === item.id && (
+                  <span className="rounded-md bg-[color:var(--fox-accent)]/15 px-1.5 py-0.5 text-[8px] font-bold text-[color:var(--fox-accent-soft)]">
+                    открыт
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -1478,6 +1548,18 @@ export default function App() {
   }, [tab])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen(open => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     if (!api) {
@@ -1549,10 +1631,10 @@ export default function App() {
     <div className="app-bg flex h-screen flex-col overflow-hidden">
       <TitleBar state={state} />
       <div className="relative z-10 flex min-h-0 flex-1">
-        <Sidebar state={state} tab={tab} onTab={setTab} />
+        <Rail state={state} tab={tab} onTab={setTab} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <PageHeader state={state} title={title} hint={hint} />
-          <main className="relative min-h-0 flex-1 overflow-y-auto">
+          <TopBar state={state} title={title} hint={hint} onPalette={() => setPaletteOpen(true)} />
+          <main className="fox-workspace relative min-h-0 flex-1 overflow-y-auto">
             <div className="relative mx-auto w-full max-w-[1180px] px-6 py-5">
               {state.warnings && state.warnings.length > 0 && (
                 <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-rose-400/30 bg-rose-500/[0.08] px-3 py-2.5 text-[9.5px] text-rose-100/85">
@@ -1594,7 +1676,8 @@ export default function App() {
                 <NoGuild />
               ) : (
                 <div key={tab} className="fox-tab">
-                  {tab === 'overview' && <Overview guild={guild} state={state} onTab={setTab} />}
+                  <Suspense fallback={<TabLoading />}>
+                    {tab === 'overview' && <Overview guild={guild} state={state} onTab={setTab} />}
                   {tab === 'members' && <MembersTab guild={guild} roleMap={roleMap} onRoles={setSelectedMemberId} />}
                   {tab === 'roles' && <RolesTab guild={guild} />}
                   {tab === 'channels' && <ChannelsTab guild={guild} />}
@@ -1612,7 +1695,8 @@ export default function App() {
                   {tab === 'exchange' && <Exchange />}
                   {tab === 'design' && <Design />}
                   {tab === 'support' && <Support guild={guild} />}
-                  {tab === 'logs' && <Logs state={state} />}
+                    {tab === 'logs' && <Logs state={state} />}
+                  </Suspense>
                 </div>
               )}
             </div>
@@ -1623,6 +1707,13 @@ export default function App() {
       {selectedMember && guild && (
         <MemberRoles guild={guild} member={selectedMember} onClose={() => setSelectedMemberId(null)} />
       )}
+      <CommandPalette
+        open={paletteOpen}
+        current={tab}
+        ready={state.ready}
+        onClose={() => setPaletteOpen(false)}
+        onPick={next => setTab(next)}
+      />
     </div>
   )
 }

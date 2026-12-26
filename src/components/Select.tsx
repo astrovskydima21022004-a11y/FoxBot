@@ -97,7 +97,7 @@ export default function Select({
         type="button"
         disabled={disabled}
         onClick={toggle}
-        className={`fox-input flex w-full items-center gap-2 px-2.5 ${height} ${
+        className={`fox-select-trigger flex w-full items-center gap-2 px-2.5 ${height} ${
           open ? 'border-[color:var(--fox-accent)]/45' : ''
         } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
       >

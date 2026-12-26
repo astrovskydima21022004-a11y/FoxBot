@@ -1,0 +1,81 @@
+{
+  "status": "completed",
+  "version": "108020a9ef102128ac47ebf4506f06e9e6d02f1b8cc7f84949518c86705693a6",
+  "width": 1920,
+  "height": 1080,
+  "total": 12,
+  "pages": [
+    {
+      "page": 1,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-001.png",
+      "sha256": "b7559bd2e389c3a980be763cfd876abcba3265b2a46f3aadbd85b37780884c43",
+      "bytes": 127282
+    },
+    {
+      "page": 2,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-002.png",
+      "sha256": "b021427482d7c24ee2662200320ef2e507c22c1ca5eaf7565ea200cea094529c",
+      "bytes": 141770
+    },
+    {
+      "page": 3,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-003.png",
+      "sha256": "aa83ae7c15e4a960812f2f191bd6d46075a205a66e921246a36d44993bbfe832",
+      "bytes": 157333
+    },
+    {
+      "page": 4,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-004.png",
+      "sha256": "703ab472746bf9a5e89279d167e1a61ac6ac29d7bdadedf4080c56b4c0165262",
+      "bytes": 169741
+    },
+    {
+      "page": 5,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-005.png",
+      "sha256": "a22d0037a735ade02bd16e7168c020cc1760d66d407da9a2c9d8c4a483a741a5",
+      "bytes": 153029
+    },
+    {
+      "page": 6,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-006.png",
+      "sha256": "1c880388134092c284daccd0d424c78b179c079fc646bf3bde3c33f360f6ac06",
+      "bytes": 140861
+    },
+    {
+      "page": 7,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-007.png",
+      "sha256": "e6c0953d5979c492308565f5b08500b3d74b6de4fb768763df38ccceaecf6e2e",
+      "bytes": 143146
+    },
+    {
+      "page": 8,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-008.png",
+      "sha256": "d6b1fc19d9f5e87a8c94f7d0dfc8e063e2f8c2cd195b538c55fbb86efe615c6d",
+      "bytes": 141026
+    },
+    {
+      "page": 9,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-009.png",
+      "sha256": "abd576a3f5e3454f0c14980973f8c21b8b1c4c1ecb6527f86b0045f35ac2d4a8",
+      "bytes": 138440
+    },
+    {
+      "page": 10,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-010.png",
+      "sha256": "20805ef33afde45b6acd2eb3347b05a931b8246518041e7976f74d7ec2d01c96",
+      "bytes": 127234
+    },
+    {
+      "page": 11,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-011.png",
+      "sha256": "182994b1b14ae0fc1a09f0b5ec918ac764a08f4be38343074ba9a291869c762f",
+      "bytes": 133942
+    },
+    {
+      "page": 12,
+      "file": "C:\\Users\\Дмитрий\\Desktop\\FoxBot\\openslide\\.renders\\batch-rToYKZ\\page-012.png",
+      "sha256": "79a6c1e452c13c18e14771b3d3243e6377807d65cb564efbddfa5709fd4478d9",
+      "bytes": 125840
+    }
+  ]
+}
