@@ -202,9 +202,26 @@ function TitleBar({ state }: { state: BotState }) {
   )
 }
 
-function Rail({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab: Tab) => void }) {
+
+function GameBar({
+  state,
+  tab,
+  onTab,
+  onPalette,
+}: {
+  state: BotState
+  tab: Tab
+  onTab: (tab: Tab) => void
+  onPalette: () => void
+}) {
   const api = bridge()
   const guild = state.guild
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const channelCount = guild ? guild.channels.filter(channel => channel.type !== 'category').length : 0
   const pendingApplications = state.applications?.filter(application => application.status === 'pending').length || 0
   const counts: Partial<Record<Tab, string>> = guild
@@ -215,130 +232,201 @@ function Rail({ state, tab, onTab }: { state: BotState; tab: Tab; onTab: (tab: T
         applications: pendingApplications > 0 ? String(pendingApplications) : undefined,
       }
     : {}
+  const activeGroup = NAV_GROUPS.find(group => group.ids.includes(tab)) ?? NAV_GROUPS[0]
+  const subItems = activeGroup.ids
+    .map(id => NAV.find(entry => entry.id === id))
+    .filter((entry): entry is (typeof NAV)[number] => Boolean(entry))
 
   return (
-    <aside className="fox-rail">
-      <div className="mb-1 grid place-items-center" title="FoxBot · панель управления">
-        <Logo size={38} />
-      </div>
-      <nav className="rail-scroll">
-        {NAV_GROUPS.map((group, groupIndex) => {
-          const items = group.ids
-            .map(id => NAV.find(entry => entry.id === id))
-            .filter((entry): entry is (typeof NAV)[number] => Boolean(entry))
-          return (
-            <div key={group.label} className="contents">
-              {groupIndex > 0 && items.length > 0 && <div className="rail-sep" />}
-              {items.map(item => {
-                const Icon = item.icon
-                const active = tab === item.id && state.ready
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={!state.ready}
-                    onClick={() => onTab(item.id)}
-                    className={`rail-item ${active ? 'rail-item-active' : ''}`}
-                    title={`${item.label} — ${item.hint}`}
-                    aria-label={item.label}
-                  >
-                    <Icon className="size-[17px]" strokeWidth={active ? 2.2 : 1.8} />
-                    {counts[item.id] && <span className="rail-badge">{counts[item.id]}</span>}
-                  </button>
-                )
-              })}
+    <header className="mj-header shrink-0">
+      <div className="mj-header-top">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Logo size={38} />
+          <div>
+            <div className="mj-brand">
+              FOX<span>BOT</span>
             </div>
-          )
-        })}
-      </nav>
-      <div className="flex flex-col items-center gap-1.5 border-t border-white/[0.05] pt-2">
-        {state.ready ? (
-          <>
-            <button type="button" className="rail-control" title="Обновить" onClick={() => api?.refresh()}>
-              <RefreshCw className="size-3.5" />
-            </button>
-            <button type="button" className="rail-control" title="Перезапустить" onClick={() => api?.restart()}>
-              <RotateCw className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              className="rail-control rail-control-danger"
-              title="Остановить бота"
-              onClick={() => api?.stop()}
-            >
-              <Power className="size-3.5" />
-            </button>
-          </>
-        ) : (
+            <div className="mj-brand-sub">control center · gta rp</div>
+          </div>
+        </div>
+
+        <nav className="mj-groups">
+          {NAV_GROUPS.map(group => {
+            const active = group.label === activeGroup.label
+            const target = group.ids.includes(tab) ? tab : (group.ids[0] as Tab)
+            return (
+              <button
+                key={group.label}
+                type="button"
+                disabled={!state.ready}
+                onClick={() => onTab(target)}
+                className={`mj-group ${active ? 'is-active' : ''}`}
+              >
+                {group.label}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            className={`rail-control ${state.configured && !state.starting ? 'rail-control-primary' : ''}`}
-            title={state.starting ? 'Подключение…' : 'Запустить бота'}
-            disabled={state.starting || !state.configured}
-            onClick={() => api?.start()}
+            onClick={onPalette}
+            className="flex h-8 items-center gap-2 rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-2.5 text-[10px] text-white/40 transition-colors hover:border-[color:var(--fox-accent)]/50 hover:text-white/80"
+            title="Быстрый переход (Ctrl+K)"
           >
-            {state.starting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />}
+            <Search className="size-3.5" />
+            <span className="cmd-kbd">Ctrl K</span>
           </button>
-        )}
+          {guild && (
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <Server className="size-3 text-white/35" />
+              <Select
+                value={state.guildId ?? guild.id}
+                onChange={id => api?.selectGuild(id)}
+                options={state.guilds.map(item => ({ value: item.id, label: item.name }))}
+                className="no-drag w-[170px]"
+                size="sm"
+              />
+            </div>
+          )}
+          <StatusPill state={state} />
+          <span className="mj-clock hidden xl:inline">{now.toLocaleTimeString('ru-RU')}</span>
+        </div>
       </div>
-    </aside>
+
+      <div className="mj-subbar">
+        {subItems.map(item => {
+          const Icon = item.icon
+          const active = tab === item.id && state.ready
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={!state.ready}
+              onClick={() => onTab(item.id)}
+              className={`mj-tab ${active ? 'is-active' : ''}`}
+              title={item.hint}
+            >
+              <Icon className="size-3 shrink-0" />
+              <span>{item.label}</span>
+              {counts[item.id] && <span className="mj-tab-count">{counts[item.id]}</span>}
+            </button>
+          )
+        })}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-3">
+          {state.ready ? (
+            <>
+              <button type="button" className="mj-icon-btn" title="Обновить" onClick={() => api?.refresh()}>
+                <RefreshCw className="size-3.5" />
+              </button>
+              <button type="button" className="mj-icon-btn" title="Перезапустить" onClick={() => api?.restart()}>
+                <RotateCw className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="mj-icon-btn mj-icon-btn-danger"
+                title="Остановить бота"
+                onClick={() => api?.stop()}
+              >
+                <Power className="size-3.5" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="mj-icon-btn mj-icon-btn-pink"
+              title={state.starting ? 'Подключение…' : 'Запустить бота'}
+              disabled={state.starting || !state.configured}
+              onClick={() => api?.start()}
+            >
+              {state.starting ? <Loader2 className="size-3.5 fox-spin" /> : <Power className="size-3.5" />}
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
   )
 }
 
-function TopBar({
-  state,
-  title,
-  hint,
-  onPalette,
-}: {
-  state: BotState
-  title: string
-  hint: string
-  onPalette: () => void
-}) {
+function ActivityDock({ state, onTab }: { state: BotState; onTab: (tab: Tab) => void }) {
   const api = bridge()
+  const logs = state.logs ?? []
+  const applications = state.applications ?? []
+  const pending = applications.filter(application => application.status === 'pending').length
+  const warnings = state.warnings?.length ?? 0
+
   return (
-    <header className="app-top flex h-[64px] shrink-0 items-center gap-4 px-6">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="h-4 w-[3px] rounded-full bg-gradient-to-b from-[#ff3052] to-[#ff7a90]" />
-          <h1 className="truncate text-[16px] leading-none font-bold tracking-tight">{title}</h1>
+    <aside className="mj-dock hidden lg:flex">
+      <div className="mj-dock-head">
+        <span className={`mj-live-dot ${state.ready ? '' : 'opacity-30'}`} />
+        LIVE · Активность
+        <span className="ml-auto font-mono text-[8px] font-normal tracking-normal text-white/30">
+          {state.ready ? 'online' : 'offline'}
+        </span>
+      </div>
+      <div className="mj-dock-stats">
+        <div>
+          <b>{state.guild?.memberCount ?? '—'}</b>
+          <span>состав</span>
         </div>
-        <p className="mt-1.5 truncate pl-[11px] text-[9.5px] text-white/35">{hint}</p>
+        <div>
+          <b className={pending > 0 ? 'text-[color:var(--mj-pink)]' : ''}>{pending}</b>
+          <span>заявки</span>
+        </div>
+        <div>
+          <b className={warnings > 0 ? 'text-amber-300' : ''}>{warnings}</b>
+          <span>тревоги</span>
+        </div>
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onPalette}
-          className="flex h-8 items-center gap-2 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-2.5 text-[10px] text-white/35 transition-colors hover:border-white/15 hover:text-white/65"
-          title="Быстрый переход (Ctrl+K)"
-        >
-          <Search className="size-3.5" />
-          <span className="hidden lg:inline">Перейти к разделу…</span>
-          <span className="cmd-kbd ml-1 hidden md:inline-flex">Ctrl K</span>
-        </button>
-        {state.guild && (
-          <div className="hidden items-center gap-1.5 sm:flex">
-            <Server className="size-3 text-white/35" />
-            <Select
-              value={state.guildId ?? state.guild.id}
-              onChange={id => api?.selectGuild(id)}
-              options={state.guilds.map(item => ({ value: item.id, label: item.name }))}
-              className="no-drag w-[190px]"
-              size="sm"
-            />
+      <div className="mj-dock-title">Лента событий</div>
+      <div className="mj-feed">
+        {logs.length === 0 && (
+          <div className="px-2 py-6 text-center text-[9.5px] leading-relaxed text-white/30">
+            Событий пока нет. Здесь появятся логи бота в реальном времени.
           </div>
         )}
-        <StatusPill state={state} />
-        {state.bot && (
-          <div className="hidden items-center gap-1.5 rounded-[10px] border border-[color:var(--fox-line)] bg-white/[0.02] px-2 py-1.5 text-[9.5px] text-white/45 md:flex">
-            <Bot className="size-3 text-[color:var(--fox-accent)]" />
-            {state.bot.name}
+        {logs.slice(0, 40).map((log, index) => (
+          <div key={`${log.at}-${index}`} className={`mj-feed-item lvl-${log.level}`}>
+            <div className="flex items-center gap-1.5">
+              <span className="mj-feed-cat">{log.category}</span>
+              <span className="mj-feed-time ml-auto">
+                {new Date(log.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            </div>
+            <div className="mj-feed-msg">{log.message}</div>
           </div>
-        )}
+        ))}
       </div>
-    </header>
+
+      <div className="mj-dock-title">Быстрые действия</div>
+      <div className="px-3 pb-2 grid grid-cols-2 gap-1.5">
+        <button type="button" className="mj-dock-link" onClick={() => onTab('applications')}>
+          Анкеты{pending > 0 ? ` · ${pending}` : ''}
+        </button>
+        <button type="button" className="mj-dock-link" onClick={() => onTab('support')}>
+          Поддержка
+        </button>
+        <button type="button" className="mj-dock-link" onClick={() => onTab('reports')}>
+          Отчёты
+        </button>
+        <button type="button" className="mj-dock-link" onClick={() => onTab('logs')}>
+          Все логи
+        </button>
+      </div>
+      <div className="mj-dock-foot">
+        <button type="button" className="mj-icon-btn" title="Обновить" onClick={() => api?.refresh()}>
+          <RefreshCw className="size-3.5" />
+        </button>
+        <button type="button" className="mj-icon-btn" title="Перезапустить" onClick={() => api?.restart()}>
+          <RotateCw className="size-3.5" />
+        </button>
+        <span className="ml-auto truncate text-[8.5px] text-white/30">
+          {state.bot?.name ?? 'FoxBot'} · {state.ready ? 'в сети' : 'офлайн'}
+        </span>
+      </div>
+    </aside>
   )
 }
 
@@ -1630,12 +1718,15 @@ export default function App() {
   return (
     <div className="app-bg flex h-screen flex-col overflow-hidden">
       <TitleBar state={state} />
+      <GameBar state={state} tab={tab} onTab={setTab} onPalette={() => setPaletteOpen(true)} />
       <div className="relative z-10 flex min-h-0 flex-1">
-        <Rail state={state} tab={tab} onTab={setTab} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar state={state} title={title} hint={hint} onPalette={() => setPaletteOpen(true)} />
-          <main className="fox-workspace relative min-h-0 flex-1 overflow-y-auto">
-            <div className="relative mx-auto w-full max-w-[1180px] px-6 py-5">
+        <div className="mj-shell flex min-w-0 flex-1 flex-col">
+          <main className="relative min-h-0 flex-1 overflow-y-auto">
+            <div className="relative mx-auto w-full max-w-[1220px] px-6 py-5">
+              <div className="mj-page-head">
+                <h1>{title}</h1>
+                <p>{hint}</p>
+              </div>
               {state.warnings && state.warnings.length > 0 && (
                 <div className="mb-3 flex items-start gap-2 rounded-[11px] border border-rose-400/30 bg-rose-500/[0.08] px-3 py-2.5 text-[9.5px] text-rose-100/85">
                   <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
@@ -1702,6 +1793,7 @@ export default function App() {
             </div>
           </main>
         </div>
+        <ActivityDock state={state} onTab={setTab} />
       </div>
 
       {selectedMember && guild && (
